@@ -11,6 +11,34 @@ class PhaseSevenFinanceTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_customer_credit_pagination_preserves_filtered_totals_and_handles_boundaries()
+    {
+        $this->seed(\Database\Seeders\DemoSeeder::class);
+        $this->actingAs(User::where('email', 'owner@valley.test')->firstOrFail());
+        $all = $this->getJson('/api/finance/receivables?sort=outstanding_desc')->assertOk()->json('data');
+        $this->assertGreaterThan(1, count($all['items']));
+
+        $first = $this->getJson('/api/finance/receivables?sort=outstanding_desc&page=1&per_page=1')
+            ->assertOk()->assertJsonCount(1, 'data.items')
+            ->assertJsonPath('data.meta.current_page', 1)
+            ->assertJsonPath('data.meta.total', count($all['items']))
+            ->assertJsonPath('data.meta.from', 1)->assertJsonPath('data.meta.to', 1);
+        $second = $this->getJson('/api/finance/receivables?sort=outstanding_desc&page=2&per_page=1')
+            ->assertOk()->assertJsonCount(1, 'data.items')->assertJsonPath('data.meta.current_page', 2);
+        $this->assertEquals($all['items'][0]['id'], $first->json('data.items.0.id'));
+        $this->assertEquals($all['items'][1]['id'], $second->json('data.items.0.id'));
+        $this->assertEquals($all['summary'], $second->json('data.summary'));
+
+        $this->getJson('/api/finance/receivables?search=CUS-0001&page=999&per_page=1')
+            ->assertOk()->assertJsonPath('data.meta.current_page', 1)
+            ->assertJsonPath('data.meta.total', 1)->assertJsonPath('data.items.0.code', 'CUS-0001');
+        $this->getJson('/api/finance/receivables?search=nonexistent-customer&page=2&per_page=25')
+            ->assertOk()->assertJsonCount(0, 'data.items')->assertJsonPath('data.meta.total', 0)
+            ->assertJsonPath('data.meta.current_page', 1)->assertJsonPath('data.meta.from', null);
+        $this->getJson('/api/finance/receivables?page=0')->assertUnprocessable();
+        $this->getJson('/api/finance/receivables?per_page=101')->assertUnprocessable();
+    }
+
     public function test_office_collection_reduces_receivable_and_posts_to_cash_book()
     {
         $this->seed();

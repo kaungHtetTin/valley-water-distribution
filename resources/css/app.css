@@ -17374,3 +17374,23 @@ body.filter-drawer-open::after {
     .filter-toolbar .filter-toolbar-actions > :is(button, .button) { height: 40px; min-height: 40px; }
     .filter-toolbar .filter-toolbar-fields :is(.master-search, .mobile-search, .date-filter) input { height: 100%; min-height: 0; }
 }
+
+.customer-credit-pagination {
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.customer-credit-pagination > label,
+.customer-credit-pagination > div {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.customer-credit-pagination select {
+    padding: 4px 8px;
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+    background: var(--color-surface);
+    color: inherit;
+}

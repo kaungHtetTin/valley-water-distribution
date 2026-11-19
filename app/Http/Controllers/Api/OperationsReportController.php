@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Services\CustomerCreditService;
 use App\Support\ApiResponse;
 use App\Support\AppAccess;
 use Carbon\Carbon;
@@ -27,7 +28,7 @@ class OperationsReportController extends Controller
         $this->authorizePermission($request);
         $filters = $this->filters($request);
         $section = $request->validate([
-            'section' => ['nullable', 'in:route_sales,customer_sales,product_sales,expenses,payroll,drivers,stock'],
+            'section' => ['nullable', 'in:route_sales,customer_sales,product_sales,expenses,payroll,drivers,stock,daily_totals'],
         ])['section'] ?? 'route_sales';
         if ($section === 'customer_sales') {
             return $this->exportCustomerSalesItems($filters);
@@ -220,11 +221,41 @@ class OperationsReportController extends Controller
         $salesTotal = (float) $invoiceRows->sum('total');
         $completed = $deliveryRows->whereIn('status', ['delivered', 'partially_delivered'])->count();
 
+        // Receipts and book balances are company-wide, independent of sales filters.
+        $cashReceipts = $transactions->filter(fn ($row) => $row->book_type === 'cash'
+            && $row->direction === 'in' && in_array($row->category, ['cash_sale', 'collection'], true));
+        $bookBalances = DB::table('financial_transactions')->groupBy('book_type')
+            ->selectRaw("book_type, SUM(CASE WHEN direction = 'in' THEN amount ELSE -amount END) as balance")
+            ->pluck('balance', 'book_type');
+        $creditService = app(CustomerCreditService::class);
+        // Sum positive balances per customer so advance payments cannot hide another customer's debt.
+        $creditToCollect = (float) DB::table('customers')->pluck('id')
+            ->sum(fn ($id) => $creditService->outstanding((int) $id));
+        $dailySales = $invoiceRows->groupBy(fn ($row) => Carbon::parse($row->invoice_date)->toDateString());
+        $dailyCash = $cashReceipts->groupBy(fn ($row) => Carbon::parse($row->transaction_date)->toDateString());
+        $dailyTotals = collect(Carbon::parse($from)->daysUntil(Carbon::parse($to)))
+            ->map(function ($date) use ($dailySales, $dailyCash) {
+                $day = $date->toDateString();
+                $invoices = $dailySales->get($day, collect());
+
+                return [
+                    'date' => $day, 'invoices' => $invoices->count(),
+                    'sales' => (float) $invoices->sum('total'),
+                    'cash_collected' => (float) $dailyCash->get($day, collect())->sum('amount'),
+                ];
+            })->values();
+
+
         return [
             'period' => ['date_from' => $from, 'date_to' => $to, 'grouping' => $this->grouping($from, $to)],
             'filters' => $filters,
             'summary' => [
                 'sales' => $salesTotal,
+                'invoices' => $invoiceRows->count(),
+                'cash_collected' => (float) $cashReceipts->sum('amount'),
+                'credit_to_collect' => $creditToCollect,
+                'cash_balance' => (float) ($bookBalances['cash'] ?? 0),
+                'bank_balance' => (float) ($bookBalances['bank'] ?? 0),
                 'orders' => $orderCount,
                 'average_order_value' => $orderCount ? round($salesTotal / $orderCount, 2) : 0,
                 'stock_in' => (float) $stockRows->where('signed_quantity', '>', 0)->sum('signed_quantity'),
@@ -242,6 +273,7 @@ class OperationsReportController extends Controller
             ],
             'trend' => $this->trend($from, $to, $invoiceRows, $transactions, $expenseRows),
             'breakdowns' => [
+                'daily_totals' => $dailyTotals,
                 'route_sales' => $this->salesBreakdown($invoiceRows, 'route_id', 'route_code', 'route_name'),
                 'customer_sales' => $this->salesBreakdown($invoiceRows, 'customer_id', 'customer_code', 'customer_name'),
                 'product_sales' => $productSales,
@@ -296,6 +328,9 @@ class OperationsReportController extends Controller
             'label' => $label,
             'sales' => (float) $invoices->filter(fn ($row) => $key($row->invoice_date) === $label)->sum('total'),
             'cash_in' => (float) $transactions->filter(fn ($row) => $key($row->transaction_date) === $label && $row->direction === 'in')->sum('amount'),
+            'cash_collected' => (float) $transactions->filter(fn ($row) => $key($row->transaction_date) === $label
+                && $row->book_type === 'cash' && $row->direction === 'in'
+                && in_array($row->category, ['cash_sale', 'collection'], true))->sum('amount'),
             'cash_out' => (float) $transactions->filter(fn ($row) => $key($row->transaction_date) === $label && $row->direction === 'out')->sum('amount'),
             'expenses' => (float) $expenses->filter(fn ($row) => $key($row->expense_date) === $label)->sum('amount'),
         ])->values();

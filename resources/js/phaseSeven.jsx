@@ -539,9 +539,11 @@ function LegacyFinanceReceivablesScreen({ detailId = null, onNavigate }) {
 }
 
 export function FinanceReceivablesScreen({ detailId = null, onNavigate, canManage = false }) {
-    const emptyFilters = { search: '', route_id: '', credit_scope: '', min_credit_limit: '', max_credit_limit: '', min_credit_sales: '', max_credit_sales: '', min_payments: '', max_payments: '', min_returns: '', max_returns: '', min_outstanding: '', max_outstanding: '', min_customer_credit: '', max_customer_credit: '', sort: '' };
+    const emptyFilters = { page: 1, per_page: 25, search: '', route_id: '', credit_scope: '', min_credit_limit: '', max_credit_limit: '', min_credit_sales: '', max_credit_sales: '', min_payments: '', max_payments: '', min_returns: '', max_returns: '', min_outstanding: '', max_outstanding: '', min_customer_credit: '', max_customer_credit: '', sort: '' };
     const [filters, setFilters] = usePageState('phaseSeven:filters:8', emptyFilters);
     const [state, setState] = useState({ loading: true, items: [], filter_options: { routes: [] }, summary: {}, error: '' });
+    const [exporting, setExporting] = useState(false);
+    const [exportError, setExportError] = useState('');
     const [ledger, setLedger] = useState(null);
     const [refresh, setRefresh] = useState(0);
     const [paymentOpen, setPaymentOpen] = useState(false);
@@ -550,35 +552,47 @@ export function FinanceReceivablesScreen({ detailId = null, onNavigate, canManag
     const listPath = `${window.ValleyRuntime?.routes?.office || '/office'}/finance/receivables`;
 
     useEffect(() => {
+        if (detailId) return;
+        let active = true;
+        const controller = new AbortController();
+        setState((current) => ({ ...current, loading: true, error: '' }));
         const timer = window.setTimeout(() => {
-            setState((current) => ({ ...current, loading: true, error: '' }));
-            window.axios.get(`${base()}/receivables`, { params: filters })
-                .then(({ data }) => setState({ loading: false, ...data.data, error: '' }))
-                .catch((error) => setState((current) => ({ ...current, loading: false, error: message(error) })));
+            window.axios.get(`${base()}/receivables`, { params: { ...filters, page: filters.page || 1, per_page: filters.per_page || 25 }, signal: controller.signal })
+                .then(({ data }) => { if (active) setState({ loading: false, ...data.data, error: '' }); })
+                .catch((error) => { if (active) setState((current) => ({ ...current, loading: false, error: message(error) })); });
         }, 200);
-        return () => window.clearTimeout(timer);
-    }, [filters, refresh]);
+        return () => { active = false; window.clearTimeout(timer); controller.abort(); };
+    }, [filters, refresh, detailId]);
 
-    const updateFilter = (key, value) => setFilters((current) => ({ ...current, [key]: value }));
-    const exportCurrentView = () => {
-        const rows = [
-            ['Customer Credit Report'],
-            ['Customers', state.summary.customers_count || 0],
-            ['Credit sales MMK', state.summary.credit_sales_amount || 0],
-            ['Payments MMK', state.summary.collected_amount || 0],
-            ['Return credit MMK', state.summary.return_credits_amount || 0],
-            ['Outstanding MMK', state.summary.outstanding_amount || 0],
-            ['Customer credit MMK', state.summary.customer_credit_amount || 0],
-            [],
-            ['Customer code', mt("Customer"), mt("Route"), 'Credit limit MMK', 'Credit sales MMK', 'Payments MMK', 'Return credit MMK', 'Outstanding MMK', 'Customer credit MMK', 'Available credit MMK', 'Overdue MMK', 'Next due date'],
-            ...state.items.map((item) => [item.code, item.shop_name, item.route_name || '', item.credit_limit, item.invoiced_amount, item.collected_amount, item.return_credits_amount, item.outstanding_amount, item.customer_credit_amount, item.available_credit ?? '', item.overdue_amount, item.next_due_date || '']),
-        ];
-        const url = URL.createObjectURL(new Blob([`\uFEFF${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}`], { type: 'text/csv;charset=utf-8' }));
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = `customer-credit-${today()}.csv`;
-        link.click();
-        URL.revokeObjectURL(url);
+    const updateFilter = (key, value) => setFilters((current) => ({ ...current, [key]: value, page: 1 }));
+    const changePage = (page) => setFilters((current) => ({ ...current, page }));
+    const exportCurrentView = async () => {
+        setExporting(true);
+        setExportError('');
+        try {
+            const { page, per_page, ...exportFilters } = filters;
+            const { data } = await window.axios.get(`${base()}/receivables`, { params: exportFilters });
+            const report = data.data;
+            const rows = [
+                ['Customer Credit Report'],
+                ['Customers', report.summary.customers_count || 0],
+                ['Credit sales MMK', report.summary.credit_sales_amount || 0],
+                ['Payments MMK', report.summary.collected_amount || 0],
+                ['Return credit MMK', report.summary.return_credits_amount || 0],
+                ['Outstanding MMK', report.summary.outstanding_amount || 0],
+                ['Customer credit MMK', report.summary.customer_credit_amount || 0],
+                [],
+                ['Customer code', mt("Customer"), mt("Route"), 'Credit limit MMK', 'Credit sales MMK', 'Payments MMK', 'Return credit MMK', 'Outstanding MMK', 'Customer credit MMK', 'Available credit MMK', 'Overdue MMK', 'Next due date'],
+                ...report.items.map((item) => [item.code, item.shop_name, item.route_name || '', item.credit_limit, item.invoiced_amount, item.collected_amount, item.return_credits_amount, item.outstanding_amount, item.customer_credit_amount, item.available_credit ?? '', item.overdue_amount, item.next_due_date || '']),
+            ];
+            const url = URL.createObjectURL(new Blob([`\uFEFF${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}`], { type: 'text/csv;charset=utf-8' }));
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `customer-credit-${today()}.csv`;
+            link.click();
+            URL.revokeObjectURL(url);
+        } catch (error) { setExportError(message(error)); }
+        finally { setExporting(false); }
     };
 
     const loadDetail = (id) => {
@@ -633,7 +647,8 @@ export function FinanceReceivablesScreen({ detailId = null, onNavigate, canManag
     </>;
 
     return <section className="page finance-page">
-        <Heading title="Customer credit" hint="See each customer's credit sales, payments, outstanding balance, and due status." action={<button className="button" type="button" disabled={state.loading || !state.items.length} onClick={exportCurrentView}><Download size={15} />Export CSV</button>} />
+        <Heading title="Customer credit" hint="See each customer's credit sales, payments, outstanding balance, and due status." action={<button className="button" type="button" disabled={state.loading || exporting || !state.items.length} onClick={exportCurrentView}><Download size={15} />{exporting ? 'Exporting...' : 'Export CSV'}</button>} />
+        {exportError && <p role="alert">{exportError}</p>}
         <div className="metrics finance-metrics">
             <Metric icon={FileText} label="Credit sales" value={money(state.summary.credit_sales_amount)} hint="Confirmed credit orders" />
             <Metric icon={ArrowDownLeft} label="Payments" value={money(state.summary.collected_amount)} hint="Approved payments" />
@@ -662,6 +677,17 @@ export function FinanceReceivablesScreen({ detailId = null, onNavigate, canManag
                 <button className="button" type="button" onClick={() => setRefresh((value) => value + 1)}><RefreshCw size={14} />{mt("Refresh")}</button>
             </FilterToolbar>
             {state.loading ? <State loading text="Loading customer credit" /> : state.error ? <State text={state.error} /> : !state.items.length ? <State text="No customers match this view." /> : <div className="master-table-wrap"><table className="master-table customer-credit-table"><thead><tr><th>{mt("Customer")}</th><th>{mt("Route")}</th><th className="numeric">Credit limit</th><th className="numeric">Credit sales</th><th className="numeric">Payments</th><th className="numeric">Returns</th><th className="numeric">{mt("Outstanding")}</th><th className="numeric">Customer credit</th></tr></thead><tbody>{state.items.map((item) => <tr key={item.id} className="clickable-row" onClick={() => onNavigate?.(`${listPath}/${item.id}`)}><td><strong>{item.shop_name}</strong><span className="muted">{item.code}</span></td><td>{item.route_name || '-'}</td><td className="numeric">{money(item.credit_limit)}</td><td className="numeric">{money(item.invoiced_amount)}</td><td className="numeric">{money(item.collected_amount)}</td><td className="numeric">{money(item.return_credits_amount)}</td><td className="numeric"><strong>{money(item.outstanding_amount)}</strong></td><td className="numeric"><strong>{money(item.customer_credit_amount)}</strong></td></tr>)}</tbody></table></div>}
+            {!state.loading && !state.error && state.meta && <nav className="master-pagination customer-credit-pagination" aria-label="Customer credit pagination">
+                <span>Showing {state.meta.from || 0}&ndash;{state.meta.to || 0} of {state.meta.total} customers</span>
+                <label>Rows per page <select aria-label="Customers per page" value={filters.per_page || 25} onChange={(event) => updateFilter('per_page', Number(event.target.value))}>{[10, 25, 50, 100].map((size) => <option key={size} value={size}>{size}</option>)}</select></label>
+                <div>
+                    <button type="button" aria-label="First page" disabled={state.meta.current_page <= 1} onClick={() => changePage(1)}>&laquo;</button>
+                    <button type="button" aria-label="Previous page" disabled={state.meta.current_page <= 1} onClick={() => changePage(state.meta.current_page - 1)}>&lsaquo;</button>
+                    <span aria-live="polite">Page {state.meta.current_page} of {state.meta.last_page}</span>
+                    <button type="button" aria-label="Next page" disabled={state.meta.current_page >= state.meta.last_page} onClick={() => changePage(state.meta.current_page + 1)}>&rsaquo;</button>
+                    <button type="button" aria-label="Last page" disabled={state.meta.current_page >= state.meta.last_page} onClick={() => changePage(state.meta.last_page)}>&raquo;</button>
+                </div>
+            </nav>}
         </section>
     </section>;
 }

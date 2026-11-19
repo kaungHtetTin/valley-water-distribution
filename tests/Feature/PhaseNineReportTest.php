@@ -43,6 +43,78 @@ class PhaseNineReportTest extends TestCase
             ]]);
     }
 
+    public function test_daily_totals_separate_posted_cash_receipts_from_current_book_balances(): void
+    {
+        $owner = User::where('email', 'owner@valley.test')->firstOrFail();
+        $this->actingAs($owner);
+        DB::table('financial_transactions')->delete();
+        foreach ([
+            ['cash', 'in', 'opening_balance', 10000, '2026-07-31'],
+            ['cash', 'in', 'cash_sale', 5000, '2026-08-29'],
+            ['cash', 'in', 'collection', 2000, '2026-08-29'],
+            ['cash', 'out', 'utilities', 1500, '2026-08-29'],
+            ['cash', 'in', 'transfer', 1000, '2026-08-29'],
+            ['bank', 'in', 'collection', 9000, '2026-08-29'],
+            ['bank', 'out', 'supplier_payment', 3000, '2026-08-30'],
+        ] as $index => [$book, $direction, $category, $amount, $date]) {
+            DB::table('financial_transactions')->insert([
+                'code' => 'TXN-DAILY-'.$index, 'description' => 'Daily report fixture', 'book_type' => $book, 'direction' => $direction,
+                'category' => $category, 'amount' => $amount, 'transaction_date' => $date,
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+        $customer = DB::table('customers')->where('code', 'CUS-0001')->first();
+        $this->exportInvoice('DAILY', $customer->id, $owner->id, $customer->route_id);
+        $this->exportInvoice('DAILY-CANCELLED', $customer->id, $owner->id, $customer->route_id, '2026-08-29', 'cancelled');
+        $url = '/api/reports/operations?date_from=2026-08-29&date_to=2026-08-30';
+        $response = $this->getJson($url)->assertOk()
+            ->assertJsonPath('data.summary.cash_collected', 7000)
+            ->assertJsonPath('data.trend.0.cash_collected', 7000)
+            ->assertJsonPath('data.summary.cash_balance', 16500)
+            ->assertJsonPath('data.summary.bank_balance', 6000)
+            ->assertJsonCount(2, 'data.breakdowns.daily_totals')
+            ->assertJsonPath('data.breakdowns.daily_totals.0.date', '2026-08-29')
+            ->assertJsonPath('data.breakdowns.daily_totals.0.sales', 5500)
+            ->assertJsonPath('data.breakdowns.daily_totals.0.invoices', 1)
+            ->assertJsonPath('data.breakdowns.daily_totals.0.cash_collected', 7000)
+            ->assertJsonPath('data.breakdowns.daily_totals.1.sales', 0)
+            ->assertJsonPath('data.breakdowns.daily_totals.1.cash_collected', 0);
+        $this->assertEquals($response->json('data.summary.sales'), array_sum(array_column($response->json('data.breakdowns.daily_totals'), 'sales')));
+        $this->getJson($url.'&customer_id='.$customer->id)->assertOk()
+            ->assertJsonPath('data.summary.cash_balance', 16500)
+            ->assertJsonPath('data.summary.cash_collected', 7000);
+        $this->getJson('/api/reports/operations?date_from=2026-08-30&date_to=2026-08-30')
+            ->assertOk()->assertJsonPath('data.summary.cash_collected', 0)
+            ->assertJsonPath('data.summary.cash_balance', 16500)
+            ->assertJsonCount(1, 'data.breakdowns.daily_totals');
+        $csv = $this->get('/api/reports/operations/export?date_from=2026-08-29&date_to=2026-08-30&section=daily_totals')
+            ->assertOk()->assertDownload()->streamedContent();
+        $this->assertEquals(7000, $this->csvRows($csv)[0]['cash_collected']);
+    }
+
+    public function test_credit_to_collect_includes_older_debt_and_does_not_offset_other_customers_advances(): void
+    {
+        $owner = User::where('email', 'owner@valley.test')->firstOrFail();
+        $this->actingAs($owner);
+        DB::table('invoices')->update(['status' => 'cancelled']);
+        DB::table('collections')->delete();
+        $customer = DB::table('customers')->where('code', 'CUS-0001')->first();
+        $other = DB::table('customers')->where('code', 'CUS-0002')->first();
+        $invoice = $this->exportInvoice('OLD-CREDIT', $customer->id, $owner->id, $customer->route_id, '2026-07-01');
+        DB::table('orders')->where('id', DB::table('invoices')->where('id', $invoice)->value('order_id'))->update(['payment_type' => 'credit']);
+        foreach ([$customer->id => 1000, $other->id => 10000] as $customerId => $amount) {
+            DB::table('collections')->insert([
+                'code' => 'COL-CREDIT-'.$customerId, 'customer_id' => $customerId,
+                'collection_date' => '2026-08-29', 'amount' => $amount,
+                'payment_method' => 'cash', 'source_app' => 'office', 'status' => 'approved',
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+        $this->getJson('/api/reports/operations?date_from=2026-08-30&date_to=2026-08-30&customer_id='.$other->id)
+            ->assertOk()->assertJsonPath('data.summary.sales', 0)
+            ->assertJsonPath('data.summary.credit_to_collect', 4500);
+    }
+
     public function test_report_filters_and_csv_export_use_the_same_scope(): void
     {
         $this->actingAs(User::where('email', 'owner@valley.test')->firstOrFail());

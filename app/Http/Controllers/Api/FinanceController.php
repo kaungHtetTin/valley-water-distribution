@@ -190,6 +190,10 @@ class FinanceController extends Controller
     public function receivables(Request $request)
     {
         $this->authorizePermission($request, ['office.finance.receivables.view', self::VIEW_PERMISSION]);
+        $pagination = $request->validate([
+            'page' => ['sometimes', 'integer', 'min:1'],
+            'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
+        ]);
         $invoiceTotals = DB::table('invoices')->join('orders', 'invoices.order_id', '=', 'orders.id')->where('orders.payment_type', 'credit')->where('invoices.status', '!=', 'cancelled')->groupBy('invoices.customer_id')->selectRaw('invoices.customer_id, SUM(invoices.total) invoiced_amount');
         $collectionTotals = DB::table('collections')->where('status', 'approved')->where(function ($query) {
             $query->whereNull('invoice_id')->orWhereExists(function ($subquery) {
@@ -204,7 +208,7 @@ class FinanceController extends Controller
         if ($request->filled('route_id')) {
             $query->where('customers.route_id', $request->query('route_id'));
         }
-        $items = $query->orderBy('customers.shop_name')->get(['customers.id', 'customers.code', 'customers.shop_name', 'customers.route_id', 'customers.credit_limit', 'routes.name as route_name', DB::raw('COALESCE(invoice_totals.invoiced_amount,0) invoiced_amount'), DB::raw('COALESCE(collection_totals.collected_amount,0) collected_amount')])->map(function ($item) {
+        $items = $query->orderBy('customers.shop_name')->orderBy('customers.id')->get(['customers.id', 'customers.code', 'customers.shop_name', 'customers.route_id', 'customers.credit_limit', 'routes.name as route_name', DB::raw('COALESCE(invoice_totals.invoiced_amount,0) invoiced_amount'), DB::raw('COALESCE(collection_totals.collected_amount,0) collected_amount')])->map(function ($item) {
             $credit = $this->customerCredit->summary((int) $item->id);
             $item->credit_limit = (float) $item->credit_limit;
             $item->invoiced_amount = $credit['credit_sales_amount'];
@@ -260,7 +264,27 @@ class FinanceController extends Controller
 
         $routes = DB::table('routes')->where('is_active', true)->whereExists(fn ($query) => $query->selectRaw('1')->from('customers')->whereColumn('customers.route_id', 'routes.id')->where('customers.is_active', true))->orderBy('name')->get(['id', 'code', 'name']);
 
-        return ApiResponse::success('Customer credit loaded.', ['items' => $items, 'filter_options' => ['routes' => $routes], 'summary' => ['customers_count' => $items->count(), 'credit_sales_amount' => (float) $items->sum('invoiced_amount'), 'invoiced_amount' => (float) $items->sum('invoiced_amount'), 'collected_amount' => (float) $items->sum('collected_amount'), 'return_credits_amount' => (float) $items->sum('return_credits_amount'), 'customer_credit_amount' => (float) $items->sum('customer_credit_amount'), 'outstanding_amount' => (float) $items->sum('outstanding_amount'), 'overdue_amount' => (float) $items->sum('overdue_amount')]]);
+        // Calculate totals before slicing so the cards describe the full filtered report.
+        $summary = ['customers_count' => $items->count(), 'credit_sales_amount' => (float) $items->sum('invoiced_amount'), 'invoiced_amount' => (float) $items->sum('invoiced_amount'), 'collected_amount' => (float) $items->sum('collected_amount'), 'return_credits_amount' => (float) $items->sum('return_credits_amount'), 'customer_credit_amount' => (float) $items->sum('customer_credit_amount'), 'outstanding_amount' => (float) $items->sum('outstanding_amount'), 'overdue_amount' => (float) $items->sum('overdue_amount')];
+        $meta = null;
+        if ($request->has('page') || $request->has('per_page')) {
+            $perPage = (int) ($pagination['per_page'] ?? 25);
+            $total = $items->count();
+            $lastPage = max(1, (int) ceil($total / $perPage));
+            $page = min((int) ($pagination['page'] ?? 1), $lastPage);
+            $items = $items->forPage($page, $perPage)->values();
+            $meta = [
+                'current_page' => $page, 'last_page' => $lastPage,
+                'per_page' => $perPage, 'total' => $total,
+                'from' => $total ? ($page - 1) * $perPage + 1 : null,
+                'to' => $total ? min($page * $perPage, $total) : null,
+            ];
+        }
+
+        return ApiResponse::success('Customer credit loaded.', [
+            'items' => $items, 'meta' => $meta,
+            'filter_options' => ['routes' => $routes], 'summary' => $summary,
+        ]);
     }
 
     public function customerLedger(Request $request, int $customerId)
