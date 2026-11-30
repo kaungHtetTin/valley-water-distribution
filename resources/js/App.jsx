@@ -1122,7 +1122,7 @@ function OfficeApp({ t, user, onLogout, locale, setLocale, theme, setTheme, path
                 ) : activeView === 'profile-settings' ? (
                     <ProfileSettingsScreen user={user} onUserUpdated={onUserUpdated} />
                 ) : activeView === 'dashboard-kpis' ? (
-                    <OfficeKpiDashboard kind={hasPermission(user, 'office.finance.profit-loss.view') ? resolveKpiDashboardKind(pathname) : user.role === 'Sale Manager' ? 'sales' : 'stock'} canViewOperationsReport={hasPermission(user, 'office.reports.operations.view')} locale={locale} onNavigate={navigate} />
+                    <OfficeKpiDashboard kind={resolveKpiDashboardKind(pathname) === 'finance' && !hasPermission(user, 'office.finance.profit-loss.view') ? user.role === 'Sale Manager' ? 'sales' : 'stock' : resolveKpiDashboardKind(pathname)} canViewFinance={hasPermission(user, 'office.finance.profit-loss.view')} canViewOperationsReport={hasPermission(user, 'office.reports.operations.view')} locale={locale} onNavigate={navigate} />
                 ) : activeView === 'uat-readiness' ? (
                     <UatReadinessScreen locale={locale} canManage={canManageUat} />
                 ) : activeView === 'business-setup' ? (

@@ -16,6 +16,7 @@ const today = () => businessToday();
 const currentMonthStart = () => `${today().slice(0, 7)}-01`;
 const money = uiMoney;
 const number = (value) => new Intl.NumberFormat(currentLocale(), { maximumFractionDigits: 1 }).format(Number(value || 0));
+const units = (value) => value == null ? 'Not set' : `${number(value)} units`;
 const titleCase = (value) => employeeTypeLabels[value] || String(value || '—').replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
 const errorText = (error) => error.response?.data?.message || 'Dashboard data could not be loaded.';
 const tr = (locale, en, my) => locale === 'my' ? my : en;
@@ -86,7 +87,9 @@ function Metric({ label, value, hint, tone = '', icon: Icon = ArrowUpRight }) {
 
 function BarChart({ title, hint, items = [], valueKey = 'value', secondaryKey, formatter = number, primaryLabel = 'Actual', secondaryLabel = 'Target' }) {
     const max = Math.max(1, ...items.flatMap((item) => [Number(item[valueKey] || 0), Number(secondaryKey ? item[secondaryKey] || 0 : 0)]));
-    return <section className="phase10-panel phase10-chart"><header><div><h2>{title}</h2><span>{hint}</span></div><span className="phase10-live">Live KPI</span></header><div className="phase10-bars" role="img" aria-label={title}>{items.length ? items.map((item, index) => <div className="phase10-bar-column" key={`${item.label}-${index}`} title={`${item.label}: ${formatter(item[valueKey])}`}><div className="phase10-bar-track">{secondaryKey && <i className="secondary" style={{ height: `${Math.max(3, Number(item[secondaryKey] || 0) / max * 100)}%` }} />}<i style={{ height: `${Math.max(3, Number(item[valueKey] || 0) / max * 100)}%` }} /></div><small>{item.label}</small></div>) : <span className="muted">No chart data</span>}</div>{secondaryKey && <footer><span><i className="legend-primary" />{primaryLabel}</span><span><i className="legend-secondary" />{secondaryLabel}</span></footer>}</section>;
+    const barStyle = (value) => ({ height: `${Math.max(0, Number(value || 0)) / max * 100}%`, minHeight: Number(value) > 0 ? '3px' : 0 });
+    const description = (item) => `${item.label}: ${primaryLabel} ${formatter(item[valueKey])}${secondaryKey ? `; ${secondaryLabel} ${item[secondaryKey] == null ? 'Not set' : formatter(item[secondaryKey])}` : ''}`;
+    return <section className="phase10-panel phase10-chart"><header><div><h2>{title}</h2><span>{hint}</span></div><span className="phase10-live">Live KPI</span></header><div className="phase10-bars" role="img" aria-label={`${title}. ${items.map(description).join('. ')}`}>{items.length ? items.map((item, index) => <div className="phase10-bar-column" key={`${item.label}-${index}`} title={description(item)}><div className="phase10-bar-track">{secondaryKey && <i className="secondary" style={barStyle(item[secondaryKey])} />}<i style={barStyle(item[valueKey])} /></div><small>{item.label}</small></div>) : <span className="muted">No chart data</span>}</div>{secondaryKey && <footer><span><i className="legend-primary" />{primaryLabel}</span><span><i className="legend-secondary" />{secondaryLabel}</span></footer>}</section>;
 }
 
 function SignalPanel({ title, hint, items = [], empty = 'Everything is on track.' }) {
@@ -111,11 +114,12 @@ function OwnerView({ data, charts }) {
 
 function SalesView({ data, charts }) {
     const s = data.summary || {};
-    const targetGap = Math.max(0, Number(s.target || 0) - Number(s.sales || 0));
-    const belowTarget = (data.ranking || []).filter((item) => Number(item.achievement || 0) < 100).length;
+    const hasTarget = Number(s.target) > 0;
+    const targetGap = Number(s.remaining_target || 0);
+    const belowTarget = Number(s.below_target || 0);
     const topArea = [...(data.area_sales || [])].sort((a, b) => Number(b.sales || b.value || 0) - Number(a.sales || a.value || 0))[0];
-    const signals = [{ label: 'Remaining target', value: money(targetGap), tone: targetGap > 0 ? 'warning' : 'success' }, { label: 'Representatives below target', value: belowTarget, tone: belowTarget ? 'warning' : 'success' }, { label: 'Leading territory', value: topArea?.area_name || topArea?.label || 'No sales yet' }];
-    return <><div className="phase10-metrics"><Metric label="Monthly sales" value={money(s.sales)} hint={`${s.orders || 0} invoiced orders`} tone="accent" icon={CircleDollarSign} /><Metric label="Target" value={money(s.target)} hint={`${number(s.achievement)}% achieved`} icon={Target} /><Metric label={mt("New customers")} value={s.new_customers || 0} hint="Added this month" icon={Users} /><Metric label="Territories" value={(data.area_sales || []).length} hint="Areas with sales" icon={ArrowUpRight} /></div><div className="phase10-grid two"><BarChart title="Target vs actual" hint="Representative performance this month" items={charts.target} valueKey="actual" secondaryKey="target" formatter={money} /><SignalPanel title="Sales focus" hint="Items that need a quick review" items={signals} /></div></>;
+    const signals = [{ label: 'Remaining target', value: hasTarget ? units(targetGap) : 'Not set', tone: hasTarget ? targetGap > 0 ? 'warning' : 'success' : '' }, { label: 'Representatives below target', value: belowTarget, tone: belowTarget ? 'warning' : 'success' }, { label: 'Representatives without target', value: s.without_target || 0, tone: s.without_target ? 'warning' : '' }, { label: 'Leading territory', value: topArea?.area_name || topArea?.label || 'No sales yet' }];
+    return <><div className="phase10-metrics"><Metric label="Monthly sales" value={money(s.sales)} hint={`${s.orders || 0} invoiced orders`} tone="accent" icon={CircleDollarSign} /><Metric label="Net sales target" value={hasTarget ? units(s.target) : 'Not set'} hint={hasTarget ? `${number(s.achievement)}% achieved; ${units(s.net_quantity)} net sold` : 'Configure Staff KPI Targets'} icon={Target} /><Metric label={mt("New customers")} value={s.new_customers || 0} hint="Added this month" icon={Users} /><Metric label="Territories" value={(data.area_sales || []).length} hint="Areas with sales" icon={ArrowUpRight} /></div><div className="phase10-grid two"><BarChart title="Target vs actual" hint="Net sold units by representative; FOC excluded, returns deducted" items={charts.target} valueKey="actual" secondaryKey="target" formatter={units} /><SignalPanel title="Sales focus" hint="Items that need a quick review" items={signals} /></div></>;
 }
 
 function StockView({ data, charts }) {
@@ -134,20 +138,20 @@ function DeliveryView({ data, charts }) {
 function FinanceView({ data, charts }) {
     const s = data.summary || {};
     const pending = Object.entries(data.pending || {}).filter(([, value]) => Number(value) > 0).map(([label, value]) => ({ label: titleCase(label), value, tone: 'warning' }));
-    return <><div className="phase10-metrics finance"><Metric label="Revenue" value={money(s.revenue)} hint="Invoiced this month" tone="accent" icon={CircleDollarSign} /><Metric label={mt("Collections")} value={money(s.collections)} hint={`${money(s.field_collections)} field`} tone="success" icon={WalletCards} /><Metric label="Debt balance" value={money(s.debt_balance)} hint="Customer receivable" tone="warning" icon={Clock3} /><Metric label={mt("Expenses")} value={money(s.expenses)} hint="Approved operating cost" icon={ArrowUpRight} /><Metric label="Net profit" value={money(s.profit)} hint="Revenue less expenses" tone={Number(s.profit) >= 0 ? 'success' : 'danger'} icon={CircleDollarSign} /><Metric label="Liquidity" value={money(Number(s.cash_balance || 0) + Number(s.bank_balance || 0))} hint="Cash plus bank" icon={WalletCards} /></div><div className="phase10-grid two"><BarChart title="Profit trend" hint="Six-month revenue and expense" items={charts.profit_trend} valueKey="revenue" secondaryKey="expense" formatter={money} primaryLabel="Revenue" secondaryLabel="Expense" /><SignalPanel title="Pending finance review" hint="Submitted records awaiting action" items={pending} empty="No pending finance submissions." /></div></>;
+    return <><div className="phase10-metrics finance"><Metric label="Revenue" value={money(s.revenue)} hint="Invoiced this month" tone="accent" icon={CircleDollarSign} /><Metric label={mt("Collections")} value={money(s.collections)} hint={`${money(s.field_collections)} field`} tone="success" icon={WalletCards} /><Metric label="Debt balance" value={money(s.debt_balance)} hint="Customer receivable" tone="warning" icon={Clock3} /><Metric label={mt("Expenses")} value={money(s.expenses)} hint="Approved operating cost" icon={ArrowUpRight} /><Metric label="Net profit" value={money(s.profit)} hint="Revenue less expenses" tone={Number(s.profit) >= 0 ? 'success' : 'danger'} icon={CircleDollarSign} /><Metric label="Liquidity" value={money(Number(s.cash_balance || 0) + Number(s.bank_balance || 0))} hint="Cash plus bank" icon={WalletCards} /></div><div className="phase10-grid two"><BarChart title="Profit trend" hint="Revenue and expense for the displayed period" items={charts.profit_trend} valueKey="revenue" secondaryKey="expense" formatter={money} primaryLabel="Revenue" secondaryLabel="Expense" /><SignalPanel title="Pending finance review" hint="Submitted records awaiting action" items={pending} empty="No pending finance submissions." /></div></>;
 }
 
-export function OfficeKpiDashboard({ kind = 'owner', canViewOperationsReport = false, locale = 'en', onNavigate }) {
+export function OfficeKpiDashboard({ kind = 'owner', canViewFinance = true, canViewOperationsReport = false, locale = 'en', onNavigate }) {
     const [refresh, setRefresh] = useState(0);
     const [state, setState] = useState({ loading: true, data: {}, charts: {}, error: '' });
-    const period = useMemo(() => ({ date_from: currentMonthStart(), date_to: today() }), [kind]);
+    const period = useMemo(() => ({ date_from: currentMonthStart(), date_to: today() }), [kind, refresh]);
 
     useEffect(() => {
         let active = true;
         setState((value) => ({ ...value, loading: true, error: '' }));
         Promise.all([
-            window.axios.get(dashboardApi(kind), { params: period }),
-            window.axios.get(chartApi(kind), { params: period }),
+            window.axios.get(dashboardApi(kind), { params: { ...period, refresh: 1 } }),
+            window.axios.get(chartApi(kind), { params: { ...period, refresh: 1 } }),
         ]).then(([summary, chart]) => active && setState({ loading: false, data: summary.data.data, charts: chart.data.data, error: '' }))
             .catch((error) => active && setState({ loading: false, data: {}, charts: {}, error: errorText(error) }));
         return () => { active = false; };
@@ -171,7 +175,7 @@ export function OfficeKpiDashboard({ kind = 'owner', canViewOperationsReport = f
         { id: 'stock', label: 'Stock', icon: Package },
         { id: 'delivery', label: 'Delivery', icon: Truck },
         { id: 'finance', label: 'Finance', icon: WalletCards },
-    ];
+    ].filter((tab) => tab.id !== 'finance' || canViewFinance);
     const openKpi = (nextKind) => navigateTo(`/dashboards/kpis/${nextKind}`);
 
     return <section className="page phase10-page">

@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Services\CustomerCreditService;
 use App\Support\ApiResponse;
 use App\Support\AppAccess;
+use App\Support\NetSalesQuantity;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -107,12 +108,21 @@ class DashboardController extends Controller
         [$from, $to] = $this->periodRange($request);
         $month = Carbon::parse($from)->startOfMonth()->toDateString();
         $invoices = $this->invoiceRows($from, $to);
-        $targets = DB::table('sales_targets')->whereBetween('target_month', [$month, Carbon::parse($to)->startOfMonth()->toDateString()])->get()->groupBy('employee_id');
+        $monthCount = (int) Carbon::parse($month)->diffInMonths(Carbon::parse($to)->startOfMonth()) + 1;
+        $targets = DB::table('kpi_staff_profiles as profiles')
+            ->join('kpi_template_metrics as metrics', 'profiles.kpi_template_id', '=', 'metrics.kpi_template_id')
+            ->leftJoin('kpi_staff_target_items as items', function ($join) {
+                $join->on('items.kpi_staff_profile_id', '=', 'profiles.id')->on('items.kpi_template_metric_id', '=', 'metrics.id');
+            })
+            ->where('metrics.code', 'SAL-NET-SALES')->where('metrics.unit', 'units')
+            ->selectRaw('profiles.employee_id, COALESCE(items.target_value, metrics.default_target) as target')
+            ->get()->keyBy('employee_id');
         $areaSales = $invoices->groupBy('area_name')->map(fn ($rows, $area) => ['label' => $area ?: 'Unassigned', 'value' => (float) $rows->sum('total')])->sortByDesc('value')->values();
-        $employees = DB::table('employees')->leftJoin('routes', 'employees.assigned_route_id', '=', 'routes.id')->where('employees.employee_type', 'sales')->where('employees.is_active', true)->get(['employees.id', 'employees.code', 'employees.name', 'employees.assigned_route_id', 'routes.name as route_name']);
-        $ranking = $employees->map(function ($employee) use ($invoices, $targets) {
-            $actual = (float) $invoices->where('route_id', $employee->assigned_route_id)->sum('total');
-            $target = (float) ($targets->get($employee->id)?->sum('target_amount') ?? 0);
+        $employees = DB::table('employees')->leftJoin('routes', 'employees.assigned_route_id', '=', 'routes.id')->where('employees.employee_type', 'sales')->where('employees.is_active', true)->whereNull('employees.deleted_at')->get(['employees.id', 'employees.code', 'employees.name', 'employees.assigned_route_id', 'routes.name as route_name']);
+        $ranking = $employees->map(function ($employee) use ($from, $to, $targets, $monthCount) {
+            $actual = NetSalesQuantity::forEmployee((int) $employee->id, $from, $to)['quantity'];
+            $monthlyTarget = $targets->get($employee->id)?->target;
+            $target = $monthlyTarget === null ? null : (float) $monthlyTarget * $monthCount;
 
             return ['employee_id' => $employee->id, 'code' => $employee->code, 'name' => $employee->name, 'route_name' => $employee->route_name, 'actual' => $actual, 'target' => $target, 'achievement' => $target > 0 ? round($actual / $target * 100, 1) : null];
         })->sortByDesc('actual')->values()->map(fn ($item, $index) => $item + ['rank' => $index + 1]);
@@ -122,9 +132,10 @@ class DashboardController extends Controller
             return ['customer_id' => $first->customer_id, 'code' => $first->customer_code, 'shop_name' => $first->shop_name, 'route_name' => $first->route_name, 'sales' => (float) $rows->sum('total')];
         })->sortByDesc('sales')->take(8)->values();
 
-        $targetTotal = (float) $targets->flatten()->sum('target_amount');
+        $targetTotal = (float) $ranking->sum('target');
+        $targetedActual = (float) $ranking->where('target', '>', 0)->sum('actual');
 
-        return ['month' => $month, 'period' => ['date_from' => $from, 'date_to' => $to], 'summary' => ['sales' => (float) $invoices->sum('total'), 'orders' => $invoices->pluck('order_id')->filter()->unique()->count(), 'new_customers' => DB::table('customers')->whereBetween('created_at', [$from.' 00:00:00', $to.' 23:59:59'])->count(), 'target' => $targetTotal, 'achievement' => $targetTotal > 0 ? round($invoices->sum('total') / $targetTotal * 100, 1) : null], 'area_sales' => $areaSales, 'ranking' => $ranking, 'top_customers' => $topCustomers];
+        return ['month' => $month, 'period' => ['date_from' => $from, 'date_to' => $to], 'summary' => ['sales' => (float) $invoices->sum('total'), 'orders' => $invoices->pluck('order_id')->filter()->unique()->count(), 'new_customers' => DB::table('customers')->whereNull('deleted_at')->whereBetween('created_at', [$from.' 00:00:00', $to.' 23:59:59'])->count(), 'target' => $targetTotal, 'target_unit' => 'units', 'net_quantity' => (float) $ranking->sum('actual'), 'remaining_target' => (float) $ranking->where('target', '>', 0)->sum(fn ($item) => max(0, $item['target'] - $item['actual'])), 'below_target' => $ranking->where('target', '>', 0)->filter(fn ($item) => $item['actual'] < $item['target'])->count(), 'without_target' => $ranking->filter(fn ($item) => ! ($item['target'] > 0))->count(), 'achievement' => $targetTotal > 0 ? round($targetedActual / $targetTotal * 100, 1) : null], 'area_sales' => $areaSales, 'ranking' => $ranking, 'top_customers' => $topCustomers];
     }
 
     private function stock(Request $request): array
@@ -174,7 +185,7 @@ class DashboardController extends Controller
         $payroll = (float) DB::table('payrolls')->whereIn('status', ['approved', 'paid'])->whereDate('period_end', '>=', $from)->whereDate('period_start', '<=', $to)->sum('total_net');
         $revenue = $this->salesBetween($from, $to);
         $daily = (float) $expenses->where('expense_type', 'daily')->where('category', '!=', 'vehicle_cost')->sum('amount');
-        $outdoor = (float) $expenses->where('expense_type', 'outdoor')->sum('amount');
+        $outdoor = (float) $expenses->where('expense_type', 'outdoor')->where('category', '!=', 'vehicle_cost')->sum('amount');
         $totalExpense = $vehicle + $payroll + $daily + $outdoor;
 
         return ['month' => $month, 'summary' => ['collections' => $collections, 'field_collections' => $fieldCollections, 'debt_balance' => $this->outstanding($to), 'revenue' => $revenue, 'expenses' => $totalExpense, 'profit' => $revenue - $totalExpense, 'cash_balance' => $this->bookBalance('cash', $to), 'bank_balance' => $this->bookBalance('bank', $to)], 'expense_analysis' => [['label' => 'Payroll', 'value' => $payroll], ['label' => 'Vehicle', 'value' => $vehicle], ['label' => 'Outdoor employee', 'value' => $outdoor], ['label' => 'Daily expense', 'value' => $daily]], 'pending' => ['collections' => DB::table('collections')->where('status', 'submitted')->count(), 'expenses' => DB::table('expenses')->where('status', 'submitted')->count(), 'vehicle_records' => DB::table('vehicle_costs')->where('status', 'submitted')->count()]];
@@ -187,7 +198,7 @@ class DashboardController extends Controller
         [$rangeFrom, $rangeTo] = $hasRange ? $this->periodRange($request) : [$date->copy()->subMonths(5)->startOfMonth()->toDateString(), $date->toDateString()];
         $months = $hasRange
             ? collect(Carbon::parse($rangeFrom)->startOfMonth()->monthsUntil(Carbon::parse($rangeTo)->startOfMonth()))
-            : collect(range(5, 0))->map(fn ($offset) => $date->copy()->subMonths($offset)->startOfMonth());
+            : collect(range(5, 0))->map(fn ($offset) => $date->copy()->startOfMonth()->subMonths($offset));
         $salesTrend = $months->map(function ($month) use ($hasRange, $rangeFrom, $rangeTo) {
             $from = $hasRange ? max($rangeFrom, $month->toDateString()) : $month->toDateString();
             $to = $hasRange ? min($rangeTo, $month->copy()->endOfMonth()->toDateString()) : $month->copy()->endOfMonth()->toDateString();
@@ -212,16 +223,16 @@ class DashboardController extends Controller
 
             return ['driver_output' => $delivery['drivers']->map(fn ($item) => ['label' => $item['name'], 'value' => $item['delivered_quantity']]), 'vehicle_usage' => $delivery['vehicle_usage']->map(fn ($item) => ['label' => $item['code'], 'value' => $item['deliveries']])];
         }
-        $profitTrend = $months->map(function ($month) {
-            $from = $month->toDateString();
-            $to = $month->copy()->endOfMonth()->toDateString();
+        $profitTrend = $months->map(function ($month) use ($hasRange, $rangeFrom, $rangeTo) {
+            $from = $hasRange ? max($rangeFrom, $month->toDateString()) : $month->toDateString();
+            $to = $hasRange ? min($rangeTo, $month->copy()->endOfMonth()->toDateString()) : $month->copy()->endOfMonth()->toDateString();
             $revenue = $this->salesBetween($from, $to);
             $expense = (float) DB::table('expenses')->where('status', 'approved')->whereBetween('expense_date', [$from, $to])->sum('amount') + (float) DB::table('vehicle_costs')->where('status', 'approved')->whereBetween('cost_date', [$from, $to])->sum('amount') + (float) DB::table('payrolls')->whereIn('status', ['approved', 'paid'])->whereDate('period_end', '>=', $from)->whereDate('period_start', '<=', $to)->sum('total_net');
 
             return ['label' => $month->format('M'), 'revenue' => $revenue, 'expense' => $expense, 'profit' => $revenue - $expense];
         });
 
-        return ['profit_trend' => $profitTrend, 'cash_flow' => $this->cashFlow($date), 'expense_analysis' => $this->finance($request)['expense_analysis']];
+        return ['profit_trend' => $profitTrend, 'cash_flow' => $hasRange ? $this->cashFlowRange($rangeFrom, $rangeTo) : $this->cashFlow($date), 'expense_analysis' => $this->finance($request)['expense_analysis']];
     }
 
     private function clientMobile(User $user): array
@@ -472,6 +483,9 @@ class DashboardController extends Controller
 
     private function cached(Request $request, string $scope, callable $callback)
     {
+        if ($request->boolean('refresh')) {
+            return $callback();
+        }
         $key = 'valley:dashboard:'.$scope.':'.md5(json_encode($request->query()));
 
         return Cache::remember($key, now()->addSeconds(60), $callback);
