@@ -230,6 +230,15 @@ class PhaseSevenFinanceTest extends TestCase
             ->assertJsonPath('data.costs.total', 16200)
             ->assertJsonPath('data.net_profit', 10800)
             ->assertJsonPath('data.trend.0.net_profit', 10800);
+
+        DB::table('stock_movements')->where('code', 'DLI-REPORT-TEST')
+            ->update(['unit_cost' => 0, 'total_cost' => 0]);
+
+        $this->getJson($report)->assertOk()
+            ->assertJsonPath('data.costs.cogs', 0)
+            ->assertJsonPath('data.costs.total', 0)
+            ->assertJsonPath('data.net_profit', 27000)
+            ->assertJsonPath('data.trend.0.uncosted_records', 0);
     }
 
     public function test_supplier_ledger_and_bank_book_are_available()

@@ -80,7 +80,7 @@ class DeliveryCostOfGoods
         foreach ($issues as $issue) {
             $change = -(float) $issue->signed_quantity;
             if ($change > 0) {
-                if ((float) $issue->unit_cost <= 0) {
+                if (! is_numeric($issue->unit_cost) || (float) $issue->unit_cost < 0) {
                     return null;
                 }
                 $value += $change * (float) $issue->unit_cost;
