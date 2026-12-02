@@ -9727,6 +9727,25 @@ label input {
     display: inline-flex;
 }
 
+.master-dialog.invoice-detail-dialog {
+    width: min(820px, 100%);
+}
+
+.invoice-detail-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    padding: 12px;
+}
+
+.invoice-detail-body .master-table-wrap {
+    overflow-x: auto;
+}
+
+.invoice-detail-dialog > footer {
+    flex-wrap: wrap;
+}
+
 .invoice-item-table,
 .order-item-table {
     min-width: 640px;
