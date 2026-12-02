@@ -461,7 +461,7 @@ const officeNavGroups = [
         id: 'sales-ops',
         label: 'Sales Ops',
         myLabel: 'အရောင်းလုပ်ငန်း',
-        items: ['orders', 'sales-returns'],
+        items: ['orders', 'invoices', 'sales-returns'],
     },
     {
         id: 'warehouse-stock',
