@@ -7784,7 +7784,6 @@ label input {
 .invoice-table th:nth-child(5), .invoice-table td:nth-child(5) { width: 108px; }
 .invoice-table th:nth-child(6), .invoice-table td:nth-child(6) { width: 116px; }
 .invoice-table th:nth-child(7), .invoice-table td:nth-child(7) { width: 92px; }
-.invoice-table th:nth-child(8), .invoice-table td:nth-child(8) { width: 104px; }
 
 .invoice-table td:nth-child(1),
 .invoice-table td:nth-child(2),
@@ -7798,28 +7797,6 @@ label input {
 
 .invoice-table td:nth-child(3) .muted {
     line-height: 1.35;
-}
-
-.invoice-table .invoice-actions-cell,
-.invoice-table .invoice-actions-header {
-    position: sticky;
-    right: 0;
-    z-index: 2;
-    padding-inline: 6px;
-    background: var(--color-surface);
-    border-left: 1px solid var(--color-border);
-    box-shadow: none;
-}
-
-.invoice-table .invoice-actions-header {
-    z-index: 3;
-    background: var(--color-soft);
-}
-
-.invoice-table .invoice-actions-cell .row-actions {
-    width: auto;
-    min-width: 0;
-    justify-content: center;
 }
 
 .order-workspace .master-table-wrap {
@@ -8339,8 +8316,6 @@ label input {
 
 .adjustment-table td:last-child,
 .adjustment-table th:last-child,
-.invoice-table td:last-child,
-.invoice-table th:last-child,
 .order-table td:last-child,
 .order-table th:last-child {
     position: sticky;
@@ -8370,7 +8345,6 @@ label input {
 }
 
 .adjustment-table th:last-child,
-.invoice-table th:last-child,
 .order-table th:last-child {
     background: var(--color-soft);
 }
@@ -12864,8 +12838,6 @@ body.printing-preview-open {
 .master-table > tbody > tr > .table-actions-cell,
 .master-table > thead > tr > .order-actions-header,
 .master-table > tbody > tr > .order-actions-cell,
-.master-table > thead > tr > .invoice-actions-header,
-.master-table > tbody > tr > .invoice-actions-cell,
 .master-table > thead > tr > .closing-count-actions-header,
 .master-table > tbody > tr > .closing-count-actions,
 .master-table:has(.stock-entry-actions) > thead > tr > th:last-child,
@@ -12883,7 +12855,6 @@ body.printing-preview-open {
 
 .master-table > thead > tr > .table-actions-header,
 .master-table > thead > tr > .order-actions-header,
-.master-table > thead > tr > .invoice-actions-header,
 .master-table > thead > tr > .closing-count-actions-header,
 .master-table:has(.stock-entry-actions) > thead > tr > th:last-child {
     position: sticky;
@@ -12895,7 +12866,6 @@ body.printing-preview-open {
 
 .master-table > tbody > tr > .table-actions-cell,
 .master-table > tbody > tr > .order-actions-cell,
-.master-table > tbody > tr > .invoice-actions-cell,
 .master-table > tbody > tr > .closing-count-actions,
 .master-table > tbody > tr > .stock-entry-actions {
     position: static;
@@ -12928,15 +12898,14 @@ body.printing-preview-open {
 
 .master-table .table-actions-cell > .row-actions,
 .master-table .order-actions-cell > .row-actions,
-.master-table .invoice-actions-cell > .row-actions,
 .master-table .closing-count-actions > .row-actions {
     min-width: 0;
     padding: 0;
 }
 
 /* Remove the complete action column when the current table has no real action control. */
-.master-table:not(:has(> tbody > tr > :is(.table-actions-cell, .order-actions-cell, .invoice-actions-cell, .closing-count-actions) :is(button, a, [role='button'])))
-    :is(.table-actions-header, .order-actions-header, .invoice-actions-header, .closing-count-actions-header, .table-actions-cell, .order-actions-cell, .invoice-actions-cell, .closing-count-actions) {
+.master-table:not(:has(> tbody > tr > :is(.table-actions-cell, .order-actions-cell, .closing-count-actions) :is(button, a, [role='button'])))
+    :is(.table-actions-header, .order-actions-header, .closing-count-actions-header, .table-actions-cell, .order-actions-cell, .closing-count-actions) {
     display: none;
 }
 
