@@ -196,6 +196,42 @@ class PhaseSevenFinanceTest extends TestCase
             ->assertJsonPath('data.costs.daily_expense', 8000);
     }
 
+    public function test_profit_loss_uses_historical_delivery_cost_and_flags_missing_cost(): void
+    {
+        $this->seed(\Database\Seeders\DemoSeeder::class);
+        $this->actingAs(User::where('email', 'owner@valley.test')->firstOrFail());
+        $delivery = DB::table('deliveries')->where('code', 'DEL-202608-0003')->first();
+        $product = DB::table('delivery_items')->where('delivery_id', $delivery->id)->value('product_id');
+        DB::table('invoices')->where('id', $delivery->invoice_id)->update(['invoice_date' => '2026-11-01']);
+        $report = '/api/finance/profit-loss?date_from=2026-11-01&date_to=2026-11-01';
+
+        $this->getJson($report)->assertOk()
+            ->assertJsonPath('data.revenue', 27000)
+            ->assertJsonPath('data.costs.cogs', null)
+            ->assertJsonPath('data.net_profit', null)
+            ->assertJsonPath('data.trend.0.uncosted_records', 1);
+
+        DB::table('stock_movements')->insert([
+            'code' => 'DLI-REPORT-TEST',
+            'warehouse_id' => $delivery->warehouse_id,
+            'product_id' => $product,
+            'movement_type' => 'delivery_issue',
+            'movement_date' => '2026-08-16',
+            'quantity' => 10,
+            'signed_quantity' => -10,
+            'unit_cost' => 1800,
+            'total_cost' => 18000,
+            'reference_type' => 'delivery',
+            'reference_id' => $delivery->id,
+        ]);
+
+        $this->getJson($report)->assertOk()
+            ->assertJsonPath('data.costs.cogs', 16200)
+            ->assertJsonPath('data.costs.total', 16200)
+            ->assertJsonPath('data.net_profit', 10800)
+            ->assertJsonPath('data.trend.0.net_profit', 10800);
+    }
+
     public function test_supplier_ledger_and_bank_book_are_available()
     {
         $this->seed();

@@ -6594,7 +6594,7 @@ label input {
 .profit-cost-bars article > small { min-width: 100px; text-align: right; }
 
 .master-table.profit-detail-table {
-    min-width: 1040px;
+    min-width: 760px;
 }
 
 .profit-detail-table th:not(:first-child),
@@ -6605,7 +6605,11 @@ label input {
     font-variant-numeric: tabular-nums;
 }
 
-.profit-detail-table tfoot th {
+.profit-detail-table td small {
+    display: block;
+}
+
+.profit-detail-table tfoot :is(th, td) {
     padding: 10px var(--admin-table-cell-x);
     border-top: 2px solid var(--color-border);
     background: var(--color-soft);

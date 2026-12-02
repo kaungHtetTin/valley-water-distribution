@@ -1001,17 +1001,21 @@ export function SupplierLedgerScreen({ canPay = false, canAdjust = false, canVie
         </Modal>}
     </section>;
 }
+function profitAmount(amount) {
+    return amount == null ? 'Unavailable' : money(amount);
+}
+
 function ProfitTrendChart({ items = [], granularity = 'month' }) {
-    const max = Math.max(1, ...items.flatMap((item) => [Number(item.invoice_revenue || 0), Number(item.cost || 0)]));
+    const max = Math.max(1, ...items.flatMap((item) => [Number(item.invoice_revenue || 0), Number(item.operating_cost || 0)]));
 
     return <section className="master-panel profit-chart-panel">
-        <header><div><p className="eyebrow">Performance trend</p><h2>Issued invoices and recorded operating costs</h2><span>{granularity === 'day' ? 'Daily movement for the selected month' : 'Monthly movement for the selected year'}</span></div><div className="profit-chart-legend"><span><i className="revenue" />Issued invoices</span><span><i className="cost" />Costs</span></div></header>
+        <header><div><p className="eyebrow">Performance trend</p><h2>Issued invoices and recorded operating costs</h2><span>{granularity === 'day' ? 'Daily movement for the selected month' : 'Monthly movement for the selected year'}</span></div><div className="profit-chart-legend"><span><i className="revenue" />Issued invoices</span><span><i className="cost" />Operating costs</span></div></header>
         <div className={`profit-trend-scroll ${granularity}`}>
             <div className="profit-trend-chart" style={{ '--profit-period-count': items.length }}>
-                {items.map((item) => <article key={item.key} title={`${item.label}: issued invoices ${money(item.invoice_revenue)}, returns ${money(item.sales_returns)}, recorded costs ${money(item.cost)}, remainder before product costs ${money(item.net_profit)}`}>
-                    <div className="profit-chart-bars"><i className="revenue" style={{ height: `${Math.max(item.invoice_revenue ? 4 : 0, Number(item.invoice_revenue || 0) / max * 100)}%` }} /><i className="cost" style={{ height: `${Math.max(item.cost ? 4 : 0, Number(item.cost || 0) / max * 100)}%` }} /></div>
+                {items.map((item) => <article key={item.key} title={`${item.label}: issued invoices ${money(item.invoice_revenue)}, returns ${money(item.sales_returns)}, recorded costs ${money(item.operating_cost)}, net profit ${profitAmount(item.net_profit)}`}>
+                    <div className="profit-chart-bars"><i className="revenue" style={{ height: `${Math.max(item.invoice_revenue ? 4 : 0, Number(item.invoice_revenue || 0) / max * 100)}%` }} /><i className="cost" style={{ height: `${Math.max(item.operating_cost ? 4 : 0, Number(item.operating_cost || 0) / max * 100)}%` }} /></div>
                     <strong>{item.label}</strong>
-                    <small className={Number(item.net_profit) >= 0 ? 'positive' : 'negative'}>{Number(item.net_profit) >= 0 ? '+' : ''}{new Intl.NumberFormat(currentLocale(), { notation: 'compact', maximumFractionDigits: 1 }).format(Number(item.net_profit || 0))}</small>
+                    <small className={Number(item.net_profit) >= 0 ? 'positive' : 'negative'}>{item.net_profit == null ? 'N/A' : new Intl.NumberFormat(currentLocale(), { notation: 'compact', maximumFractionDigits: 1 }).format(item.net_profit)}</small>
                 </article>)}
             </div>
         </div>
@@ -1066,8 +1070,19 @@ export function ProfitLossScreen() {
     const trend = state.trend || [];
     const margin = state.margin_percent == null ? 'N/A' : `${Number(state.margin_percent).toFixed(1)}%`;
 
+    const columns = [
+        ['Net sales', 'revenue'],
+        ['Payroll', 'payroll'],
+        [mt('Vehicle'), 'vehicle'],
+        ['Outdoor', 'outdoor_employee'],
+        ['Daily', 'daily_expense'],
+        ['Total cost', 'cost'],
+        ['Net profit', 'net_profit'],
+    ];
+    const totals = { ...costs, cost: costs.total, revenue: state.revenue, net_profit: state.net_profit };
+
     return <section className="page finance-page profit-loss-report">
-        <Heading title="Profit & loss" hint="Issued invoices, sales returns, and recorded operating costs by period." />
+        <Heading title="Profit & loss" hint="Net sales, product costs, and operating expenses by period." />
         <FilterToolbar as="form" className="master-toolbar profit-period-filter" aria-label="Profit and loss filters" onSubmit={(event) => { event.preventDefault(); load(); }}>
             <Field label={<span>Period</span>}><select value={filters.view} onChange={(event) => setFilters((value) => ({ ...value, view: event.target.value }))}><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select></Field>
             <Field label={<span>Year</span>}><select value={filters.year} onChange={(event) => setFilters((value) => ({ ...value, year: event.target.value, month: event.target.value === currentYear && Number(value.month) > Number(currentMonth) ? currentMonth : value.month }))}>{yearOptions.map((year) => <option value={year} key={year}>{year}</option>)}</select></Field>
@@ -1077,22 +1092,57 @@ export function ProfitLossScreen() {
 
         {state.loading ? <State loading text="Calculating profit and loss" /> : state.error ? <State text={state.error} /> : <>
             <div className="metrics finance-metrics profit-kpis">
-                <Metric icon={TrendingUp} label="Net invoice revenue" value={money(state.revenue)} hint="Issued invoices less recorded returns" />
-                <Metric icon={ArrowUpRight} label="Recorded operating costs" value={money(costs.total)} hint="Net payroll and approved expenses" />
-                <Metric icon={CircleDollarSign} label="Remainder before product costs" value={money(state.net_profit)} hint="Net invoice revenue less recorded operating costs" />
-                <Metric icon={BadgeCheck} label="Margin before product costs" value={margin} hint="Shown when net invoice revenue is positive" />
+                <Metric icon={TrendingUp} label="Net sales" value={money(state.revenue)} hint="Issued invoices less recorded returns" />
+                <Metric icon={ArrowUpRight} label="Total cost" value={profitAmount(costs.total)} hint="Cost of goods sold plus recorded operating costs" />
+                <Metric icon={CircleDollarSign} label="Net profit" value={profitAmount(state.net_profit)} hint="Net sales less total cost" />
+                <Metric icon={BadgeCheck} label="Net profit margin" value={margin} hint="Shown when net invoice revenue is positive" />
             </div>
 
-            <p className="muted">This report excludes cost of goods sold and cash collections. Net profit and cash position require separate reconciliation. Approved or paid net payroll appears on the payroll period end date.</p>
+            {state.uncosted_records > 0 && <p className="muted" role="status">Net profit is unavailable for periods with missing or unmatched historical product costs.</p>}
 
             <ProfitTrendChart items={trend} granularity={state.period?.granularity} />
 
             <div className="profit-report-grid">
-                <ProfitCostChart items={state.expense_breakdown || []} total={costs.total} />
-                <section className="master-panel profit-loss-statement"><header><div><p className="eyebrow">Operating statement</p><h2>{state.period.date_from} to {state.period.date_to}</h2></div></header><div className="profit-row revenue"><span>Issued invoices</span><strong>{money(state.invoice_revenue)}</strong></div><div className="profit-row"><span>Less sales returns</span><strong>{money(state.sales_returns)}</strong></div><div className="profit-row total"><span>Net invoice revenue</span><strong>{money(state.revenue)}</strong></div><p className="profit-section-label">Operating costs</p><div className="profit-row"><span>Payroll</span><strong>{money(costs.payroll)}</strong></div><div className="profit-row"><span>Vehicle costs</span><strong>{money(costs.vehicle)}</strong></div><div className="profit-row"><span>Outdoor employee expenses</span><strong>{money(costs.outdoor_employee)}</strong></div><div className="profit-row"><span>Daily expenses</span><strong>{money(costs.daily_expense)}</strong></div><div className="profit-row total"><span>Total operating costs</span><strong>{money(costs.total)}</strong></div><div className="profit-row net"><span>Remainder before product costs</span><strong>{money(state.net_profit)}</strong></div></section>
+                <ProfitCostChart items={state.expense_breakdown || []} total={costs.operating_total} />
+                <section className="master-panel profit-loss-statement"><header><div><p className="eyebrow">Operating statement</p><h2>{state.period.date_from} to {state.period.date_to}</h2></div></header><div className="profit-row revenue"><span>Issued invoices</span><strong>{money(state.invoice_revenue)}</strong></div><div className="profit-row"><span>Less sales returns</span><strong>{money(state.sales_returns)}</strong></div><div className="profit-row total"><span>Net sales</span><strong>{money(state.revenue)}</strong></div><p className="profit-section-label">Operating costs</p><div className="profit-row"><span>Payroll</span><strong>{money(costs.payroll)}</strong></div><div className="profit-row"><span>Vehicle costs</span><strong>{money(costs.vehicle)}</strong></div><div className="profit-row"><span>Outdoor employee expenses</span><strong>{money(costs.outdoor_employee)}</strong></div><div className="profit-row"><span>Daily expenses</span><strong>{money(costs.daily_expense)}</strong></div><div className="profit-row total"><span>Total operating costs</span><strong>{money(costs.operating_total)}</strong></div><div className="profit-row"><span>Cost of goods sold</span><strong>{profitAmount(costs.cogs)}</strong></div><div className="profit-row total"><span>Total cost</span><strong>{profitAmount(costs.total)}</strong></div><div className="profit-row net"><span>Net profit or loss</span><strong>{profitAmount(state.net_profit)}</strong></div></section>
             </div>
 
-            <section className="master-panel profit-period-detail"><header><div><p className="eyebrow">Detailed report</p><h2>{state.period.granularity === 'day' ? 'Daily breakdown' : 'Monthly breakdown'}</h2><span>Issued invoices, returns, and recorded costs by period</span></div><strong>{trend.length} periods</strong></header><div className="master-table-wrap"><table className="master-table profit-detail-table"><thead><tr><th>Period</th><th className="numeric">Issued invoices</th><th className="numeric">Sales returns</th><th className="numeric">Net invoice revenue</th><th className="numeric">Payroll</th><th className="numeric">{mt("Vehicle")}</th><th className="numeric">Outdoor</th><th className="numeric">Daily</th><th className="numeric">Total cost</th><th className="numeric">Remainder before product costs</th></tr></thead><tbody>{trend.map((item) => <tr key={item.key}><td><strong>{item.label}</strong><span className="muted">{item.key}</span></td><td className="numeric">{money(item.invoice_revenue)}</td><td className="numeric">{money(item.payroll)}</td><td className="numeric">{money(item.vehicle)}</td><td className="numeric">{money(item.outdoor_employee)}</td><td className="numeric">{money(item.daily_expense)}</td><td className="numeric">{money(item.cost)}</td><td className={`numeric ${Number(item.net_profit) >= 0 ? 'positive' : 'negative'}`}><strong>{money(item.net_profit)}</strong></td></tr>)}</tbody><tfoot><tr><th>{mt("Total")}</th><th className="numeric">{money(state.invoice_revenue)}</th><th className="numeric">{money(state.sales_returns)}</th><th className="numeric">{money(state.revenue)}</th><th className="numeric">{money(costs.payroll)}</th><th className="numeric">{money(costs.vehicle)}</th><th className="numeric">{money(costs.outdoor_employee)}</th><th className="numeric">{money(costs.daily_expense)}</th><th className="numeric">{money(costs.total)}</th><th className={`numeric ${Number(state.net_profit) >= 0 ? 'positive' : 'negative'}`}>{money(state.net_profit)}</th></tr></tfoot></table></div></section>
+            <section className="master-panel profit-period-detail">
+                <header>
+                    <div>
+                        <h2>{state.period.granularity === 'day' ? 'Daily breakdown' : 'Monthly breakdown'}</h2>
+                        <span>Total cost includes cost of goods sold (COGS) and recorded operating costs.</span>
+                    </div>
+                </header>
+                <div className="master-table-wrap">
+                    <table className="master-table profit-detail-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">{state.period.granularity === 'day' ? 'Day' : 'Month'}</th>
+                                {columns.map(([label, field]) => <th key={field} scope="col" className="numeric">{label}</th>)}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {trend.map((item) => <tr key={item.key}>
+                                <th scope="row">{item.label}<span className="muted"> {item.key}</span></th>
+                                {columns.map(([, field]) => <td key={field} className="numeric">
+                                    {field === 'net_profit' ? <strong>{profitAmount(item[field])}</strong> : profitAmount(item[field])}
+                                    {field === 'cost' && <small className="muted">COGS {profitAmount(item.cogs)}</small>}
+                                </td>)}
+                            </tr>)}
+                        </tbody>
+                        <tfoot>
+                            <tr>
+                                <th scope="row">{mt('Total')}</th>
+                                {columns.map(([, field]) => <td key={field} className="numeric">
+                                    <strong>{profitAmount(totals[field])}</strong>
+                                    {field === 'cost' && <small className="muted">COGS {profitAmount(costs.cogs)}</small>}
+                                </td>)}
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            </section>
 
             <section className="master-panel profit-category-detail"><header><div><p className="eyebrow">Cost detail</p><h2>Expense categories</h2><span>Approved costs grouped by source and category</span></div></header><div>{(state.cost_categories || []).map((item) => <article key={item.label}><span>{item.label}</span><strong>{money(item.amount)}</strong></article>)}</div></section>
         </>}
