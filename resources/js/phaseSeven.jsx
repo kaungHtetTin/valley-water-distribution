@@ -1072,6 +1072,7 @@ export function ProfitLossScreen() {
 
     const columns = [
         ['Net sales', 'revenue'],
+        ['COGS', 'cogs'],
         ['Payroll', 'payroll'],
         [mt('Vehicle'), 'vehicle'],
         ['Outdoor', 'outdoor_employee'],
@@ -1110,11 +1111,11 @@ export function ProfitLossScreen() {
             <section className="master-panel profit-period-detail">
                 <header>
                     <div>
-                        <h2>{state.period.granularity === 'day' ? 'Daily breakdown' : 'Monthly breakdown'}</h2>
+                        <h2 id="profit-breakdown-heading">{state.period.granularity === 'day' ? 'Daily breakdown' : 'Monthly breakdown'}</h2>
                         <span>Total cost includes cost of goods sold (COGS) and recorded operating costs.</span>
                     </div>
                 </header>
-                <div className="master-table-wrap">
+                <div className="master-table-wrap" role="region" aria-labelledby="profit-breakdown-heading" tabIndex={0}>
                     <table className="master-table profit-detail-table">
                         <thead>
                             <tr>
@@ -1127,7 +1128,6 @@ export function ProfitLossScreen() {
                                 <th scope="row">{item.label}<span className="muted"> {item.key}</span></th>
                                 {columns.map(([, field]) => <td key={field} className="numeric">
                                     {field === 'net_profit' ? <strong>{profitAmount(item[field])}</strong> : profitAmount(item[field])}
-                                    {field === 'cost' && <small className="muted">COGS {profitAmount(item.cogs)}</small>}
                                 </td>)}
                             </tr>)}
                         </tbody>
@@ -1136,7 +1136,6 @@ export function ProfitLossScreen() {
                                 <th scope="row">{mt('Total')}</th>
                                 {columns.map(([, field]) => <td key={field} className="numeric">
                                     <strong>{profitAmount(totals[field])}</strong>
-                                    {field === 'cost' && <small className="muted">COGS {profitAmount(costs.cogs)}</small>}
                                 </td>)}
                             </tr>
                         </tfoot>

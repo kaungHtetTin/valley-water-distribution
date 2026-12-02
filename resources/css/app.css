@@ -6593,8 +6593,17 @@ label input {
 .profit-cost-bars article > i > b { display: block; height: 100%; border-radius: inherit; background: var(--color-primary); }
 .profit-cost-bars article > small { min-width: 100px; text-align: right; }
 
+.profit-period-detail {
+    min-width: 0;
+}
+
+.profit-period-detail > .master-table-wrap {
+    max-width: 100%;
+    overflow-x: auto;
+}
+
 .master-table.profit-detail-table {
-    min-width: 760px;
+    min-width: 880px;
 }
 
 .profit-detail-table th:not(:first-child),
@@ -6603,10 +6612,6 @@ label input {
     text-align: right;
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
-}
-
-.profit-detail-table td small {
-    display: block;
 }
 
 .profit-detail-table tfoot :is(th, td) {
