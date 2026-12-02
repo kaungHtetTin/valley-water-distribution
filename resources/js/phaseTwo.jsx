@@ -1200,7 +1200,7 @@ function WorkspaceState({ icon: Icon, title, action, actionLabel, loading = fals
 
 function Pagination({ meta = {}, page, setPage, locale }) {
     if (!meta.last_page || meta.last_page <= 1) return null;
-    return <div className="master-pagination"><span>{t(locale, 'page')} {meta.current_page} / {meta.last_page} - {meta.total}</span><div><button type="button" disabled={page <= 1} onClick={() => setPage((value) => value - 1)} aria-label="Previous page"><ChevronLeft size={16} /></button><button type="button" disabled={page >= meta.last_page} onClick={() => setPage((value) => value + 1)} aria-label="Next page"><ChevronRight size={16} /></button></div></div>;
+    return <div className="master-pagination"><span>{t(locale, 'page')} {meta.current_page} / {meta.last_page} - {meta.total}</span><div><button className="pagination-button" type="button" disabled={page <= 1} onClick={() => setPage((value) => value - 1)} aria-label="Previous page"><ChevronLeft size={16} /></button><button className="pagination-button" type="button" disabled={page >= meta.last_page} onClick={() => setPage((value) => value + 1)} aria-label="Next page"><ChevronRight size={16} /></button></div></div>;
 }
 
 function meters(value) {

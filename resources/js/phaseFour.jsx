@@ -2393,7 +2393,7 @@ function StatusTabs({ label, locale, statuses, value, onChange }) {
 
 function Pagination({ meta = {}, page, setPage }) {
     if (!meta.last_page || meta.last_page <= 1) return null;
-    return <div className="master-pagination"><span>Page {meta.current_page} of {meta.last_page} · {meta.total}</span><div><button type="button" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>{mt("Previous")}</button><button type="button" disabled={page >= meta.last_page} onClick={() => setPage((value) => value + 1)}>{mt("Next")}</button></div></div>;
+    return <div className="master-pagination"><span>Page {meta.current_page} of {meta.last_page} · {meta.total}</span><div><button className="pagination-button" type="button" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>{mt("Previous")}</button><button className="pagination-button" type="button" disabled={page >= meta.last_page} onClick={() => setPage((value) => value + 1)}>{mt("Next")}</button></div></div>;
 }
 
 function priceForProduct(product, priceTypeId) {

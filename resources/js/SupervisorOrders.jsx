@@ -99,9 +99,9 @@ export function SupervisorOrdersScreen({ locale = 'en', active = true, onViewOrd
                 </div>}
             </section>
             <nav className="supervisor-orders-pagination" aria-label={label('Order pages', 'အော်ဒါစာမျက်နှာများ')}>
-                <button className="button" type="button" disabled={state.loading || page <= 1} onClick={() => setPage((value) => value - 1)}><ChevronLeft size={16} />{label('Previous', 'ရှေ့စာမျက်နှာ')}</button>
+                <button className="pagination-button" type="button" disabled={state.loading || page <= 1} onClick={() => setPage((value) => value - 1)}><ChevronLeft size={16} />{label('Previous', 'ရှေ့စာမျက်နှာ')}</button>
                 <span>{page} / {state.meta.last_page || 1} · {state.meta.total || 0} {label('orders', 'အော်ဒါများ')}</span>
-                <button className="button" type="button" disabled={state.loading || page >= (state.meta.last_page || 1)} onClick={() => setPage((value) => value + 1)}>{label('Next', 'နောက်စာမျက်နှာ')}<ChevronRight size={16} /></button>
+                <button className="pagination-button" type="button" disabled={state.loading || page >= (state.meta.last_page || 1)} onClick={() => setPage((value) => value + 1)}>{label('Next', 'နောက်စာမျက်နှာ')}<ChevronRight size={16} /></button>
             </nav>
         </div>
     </div>;

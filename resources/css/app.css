@@ -5773,23 +5773,6 @@ label input {
     gap: 6px;
 }
 
-.cash-handover-pagination button {
-    display: grid;
-    width: 28px;
-    height: 28px;
-    place-items: center;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-sm);
-    color: var(--color-text);
-    background: var(--color-surface);
-    cursor: pointer;
-}
-
-.cash-handover-pagination button:disabled {
-    opacity: .35;
-    cursor: default;
-}
-
 .cash-handover-pagination strong {
     min-width: 40px;
     color: var(--color-text);
@@ -12843,8 +12826,7 @@ body.printing-preview-open {
     min-width: 104px;
 }
 
-.row-actions button,
-.master-pagination button {
+.row-actions button {
     display: grid;
     width: 28px;
     min-width: 28px;
@@ -12866,8 +12848,7 @@ body.printing-preview-open {
     height: 15px;
 }
 
-.row-actions button:hover,
-.master-pagination button:hover:not(:disabled) {
+.row-actions button:hover {
     color: var(--color-primary);
     border-color: var(--color-border);
     background: var(--color-primary-soft);
@@ -13176,6 +13157,45 @@ body.printing-preview-open {
 .row-actions button:focus-visible {
     outline: 2px solid var(--color-primary);
     outline-offset: 1px;
+}
+
+.pagination-button {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-inline-size: 40px;
+    min-block-size: 40px;
+    margin: 0;
+    padding: 0 10px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+    color: var(--color-text);
+    box-shadow: none;
+    font: inherit;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.pagination-button:hover:not(:disabled),
+.pagination-button:focus-visible {
+    border-color: var(--color-primary);
+    background: var(--color-primary-soft);
+    color: var(--color-primary);
+}
+
+.pagination-button:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+}
+
+.pagination-button:disabled {
+    opacity: .45;
+    cursor: default;
 }
 
 .master-pagination {
@@ -15480,8 +15500,7 @@ body.printing-preview-open {
         width: 100%;
     }
 
-    .row-actions button,
-    .master-pagination button {
+    .row-actions button {
         width: 40px;
         height: 40px;
     }
