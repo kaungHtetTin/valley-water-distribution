@@ -699,7 +699,8 @@ class FinanceController extends Controller
             $trend[$key] = [
                 'key' => $key,
                 'label' => $granularity === 'day' ? $cursor->format('M j') : $cursor->format('M'),
-                'revenue' => 0.0,
+                'invoice_revenue' => 0.0,
+                'sales_returns' => 0.0,
                 'payroll' => 0.0,
                 'vehicle' => 0.0,
                 'outdoor_employee' => 0.0,
@@ -708,38 +709,33 @@ class FinanceController extends Controller
             $granularity === 'day' ? $cursor->addDay() : $cursor->addMonth();
         }
 
-        $bucketKey = function ($date) use ($fromDate, $granularity, $toDate) {
-            $value = Carbon::parse($date);
-            if ($value->lt($fromDate)) {
-                $value = $fromDate->copy();
-            }
-            if ($value->gt($toDate)) {
-                $value = $toDate->copy();
-            }
-
-            return $granularity === 'day' ? $value->format('Y-m-d') : $value->format('Y-m');
-        };
-        $addTrend = function ($date, string $field, float $amount) use (&$trend, $bucketKey) {
-            $key = $bucketKey($date);
-            if (isset($trend[$key])) {
-                $trend[$key][$field] += $amount;
-            }
+        $addTrend = function ($date, string $field, float $amount) use (&$trend, $granularity) {
+            $key = Carbon::parse($date)->format($granularity === 'day' ? 'Y-m-d' : 'Y-m');
+            $trend[$key][$field] += $amount;
         };
 
         $invoiceRows = DB::table('invoices')
             ->join('orders', 'invoices.order_id', '=', 'orders.id')
             ->whereIn('orders.payment_type', ['cash', 'credit'])
-            ->where('invoices.status', '!=', 'cancelled')
+            ->whereNotIn('invoices.status', ['draft', 'cancelled', 'failed'])
             ->whereBetween('invoices.invoice_date', [$from, $to])
             ->get(['invoices.invoice_date', 'invoices.total']);
         foreach ($invoiceRows as $row) {
-            $addTrend($row->invoice_date, 'revenue', (float) $row->total);
+            $addTrend($row->invoice_date, 'invoice_revenue', (float) $row->total);
+        }
+
+        $salesReturns = DB::table('orders')
+            ->whereNotNull('original_order_id')
+            ->where('status', 'confirmed')
+            ->whereBetween('order_date', [$from, $to])
+            ->get(['order_date', 'total']);
+        foreach ($salesReturns as $row) {
+            $addTrend($row->order_date, 'sales_returns', (float) $row->total);
         }
 
         $payrollRows = DB::table('payrolls')
             ->whereIn('status', ['approved', 'paid'])
-            ->whereDate('period_end', '>=', $from)
-            ->whereDate('period_start', '<=', $to)
+            ->whereBetween('period_end', [$from, $to])
             ->get(['period_end', 'total_net']);
         foreach ($payrollRows as $row) {
             $addTrend($row->period_end, 'payroll', (float) $row->total_net);
@@ -779,8 +775,9 @@ class FinanceController extends Controller
         }
 
         $trend = collect($trend)->map(function ($item) {
+            $item['revenue'] = round($item['invoice_revenue'] - $item['sales_returns'], 2);
             $item['cost'] = $item['payroll'] + $item['vehicle'] + $item['outdoor_employee'] + $item['daily_expense'];
-            $item['net_profit'] = $item['revenue'] - $item['cost'];
+            $item['net_profit'] = round($item['revenue'] - $item['cost'], 2);
 
             return $item;
         })->values();
@@ -792,16 +789,18 @@ class FinanceController extends Controller
             'daily_expense' => (float) $trend->sum('daily_expense'),
         ];
         $costs['total'] = array_sum($costs);
-        $netProfit = $revenue - $costs['total'];
+        $netProfit = round($revenue - $costs['total'], 2);
         arsort($costCategories);
-        $activePeriods = $trend->filter(fn ($item) => $item['revenue'] > 0 || $item['cost'] > 0);
+        $activePeriods = $trend->filter(fn ($item) => $item['invoice_revenue'] != 0 || $item['sales_returns'] != 0 || $item['cost'] != 0);
 
         return ApiResponse::success('Profit and loss loaded.', [
             'period' => ['date_from' => $from, 'date_to' => $to, 'granularity' => $granularity],
+            'invoice_revenue' => (float) $trend->sum('invoice_revenue'),
+            'sales_returns' => (float) $trend->sum('sales_returns'),
             'revenue' => $revenue,
             'costs' => $costs,
             'net_profit' => $netProfit,
-            'margin_percent' => $revenue > 0 ? round($netProfit / $revenue * 100, 2) : 0,
+            'margin_percent' => $revenue > 0 ? round($netProfit / $revenue * 100, 2) : null,
             'trend' => $trend,
             'expense_breakdown' => collect([
                 ['key' => 'payroll', 'label' => 'Payroll', 'amount' => $costs['payroll']],
@@ -813,7 +812,7 @@ class FinanceController extends Controller
             'analysis' => [
                 'average_revenue' => $activePeriods->count() ? (float) $activePeriods->avg('revenue') : 0,
                 'average_cost' => $activePeriods->count() ? (float) $activePeriods->avg('cost') : 0,
-                'profitable_periods' => $activePeriods->where('net_profit', '>=', 0)->count(),
+                'profitable_periods' => $activePeriods->where('net_profit', '>', 0)->count(),
                 'loss_periods' => $activePeriods->where('net_profit', '<', 0)->count(),
             ],
         ]);
