@@ -7765,8 +7765,9 @@ label input {
     white-space: normal;
 }
 
-.invoice-table {
-    width: max(100%, 1173px);
+.master-table.invoice-table {
+    --invoice-actions-width: 0px;
+    width: 100%;
     min-width: 1173px;
     table-layout: fixed;
 }
@@ -7779,11 +7780,9 @@ label input {
 
 .invoice-table th:nth-child(1), .invoice-table td:nth-child(1) { width: 205px; }
 .invoice-table th:nth-child(2), .invoice-table td:nth-child(2) { width: 190px; }
-.invoice-table th:nth-child(3), .invoice-table td:nth-child(3) { width: 250px; }
 .invoice-table th:nth-child(4), .invoice-table td:nth-child(4) { width: 108px; }
 .invoice-table th:nth-child(5), .invoice-table td:nth-child(5) { width: 108px; }
 .invoice-table th:nth-child(6), .invoice-table td:nth-child(6) { width: 116px; }
-.invoice-table th:nth-child(7), .invoice-table td:nth-child(7) { width: 92px; }
 
 .invoice-table td:nth-child(1),
 .invoice-table td:nth-child(2),
@@ -13126,6 +13125,41 @@ body.printing-preview-open {
 .order-workspace .order-table .order-actions-cell .row-actions {
     width: 100%;
     min-width: 0;
+    justify-content: center;
+}
+
+.master-table.invoice-table.has-actions {
+    --invoice-actions-width: 104px;
+}
+
+.master-table.invoice-table > :is(thead, tbody) > tr > :is(.invoice-status-column, .table-actions-header, .table-actions-cell) {
+    position: sticky;
+    z-index: 2;
+    background: var(--color-surface);
+}
+
+.master-table.invoice-table > thead > tr > :is(.invoice-status-column, .table-actions-header) {
+    z-index: 3;
+    background: var(--color-soft);
+}
+
+.master-table.invoice-table > tbody > tr:hover > :is(.invoice-status-column, .table-actions-cell) {
+    background: color-mix(in srgb, var(--color-primary) 4%, var(--color-surface));
+}
+
+.master-table.invoice-table > :is(thead, tbody) > tr > .invoice-status-column {
+    right: var(--invoice-actions-width);
+    width: 144px;
+    white-space: nowrap;
+    box-shadow: inset 1px 0 var(--color-border);
+}
+
+.master-table.invoice-table > :is(thead, tbody) > tr > :is(.table-actions-header, .table-actions-cell) {
+    right: 0;
+    width: var(--invoice-actions-width);
+}
+
+.master-table.invoice-table .table-actions-cell > .row-actions {
     justify-content: center;
 }
 

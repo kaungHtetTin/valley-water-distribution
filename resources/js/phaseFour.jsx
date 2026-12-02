@@ -1036,8 +1036,8 @@ export function InvoicesScreen({ locale, canManage = false, detailId = null, onN
                 {(state.error || meta.error) && <div className="inline-error"><AlertCircle size={15} /> {state.error || meta.error}</div>}
                 {state.loading ? <WorkspaceState icon={RefreshCw} title={t(locale, 'loading')} loading compact /> : state.items.length === 0 ? <WorkspaceState icon={FileText} title={t(locale, 'empty')} compact /> : (
                     <div className="master-table-wrap">
-                        <table className="master-table invoice-table">
-                            <thead><tr><th>{t(locale, 'invoices')}</th><th>{t(locale, 'order')}</th><th>{t(locale, 'customer')}</th><th>{t(locale, 'invoiceDate')}</th><th>{t(locale, 'dueDate')}</th><th>{t(locale, 'total')}</th><th>{t(locale, 'status')}</th>{showInvoiceActions && <th className="table-actions-header">{t(locale, 'actions')}</th>}</tr></thead>
+                        <table className={showInvoiceActions ? 'master-table invoice-table has-actions' : 'master-table invoice-table'}>
+                            <thead><tr><th>{t(locale, 'invoices')}</th><th>{t(locale, 'order')}</th><th>{t(locale, 'customer')}</th><th>{t(locale, 'invoiceDate')}</th><th>{t(locale, 'dueDate')}</th><th>{t(locale, 'total')}</th><th className="invoice-status-column">{t(locale, 'status')}</th>{showInvoiceActions && <th className="table-actions-header">{t(locale, 'actions')}</th>}</tr></thead>
                             <tbody>
                                 {state.items.map((invoice) => (
                                     <tr className="clickable-row" key={invoice.id} tabIndex={0} onClick={() => setViewing({ invoice })} onKeyDown={(event) => { if (event.target === event.currentTarget && ['Enter', ' '].includes(event.key)) { event.preventDefault(); setViewing({ invoice }); } }}>
@@ -1047,7 +1047,7 @@ export function InvoicesScreen({ locale, canManage = false, detailId = null, onN
                                         <td>{invoice.invoice_date}</td>
                                         <td>{invoice.due_date || '-'}</td>
                                         <td className="numeric">{money(invoice.total)}</td>
-                                        <td><StatusBadge status={invoice.status} locale={locale} /></td>
+                                        <td className="invoice-status-column"><StatusBadge status={invoice.status} locale={locale} /></td>
                                         {showInvoiceActions && <td className="table-actions-cell" onClick={(event) => event.stopPropagation()}><div className="row-actions">
                                             {invoice.status === 'draft' && <button type="button" disabled={processingId === `issue-${invoice.id}`} aria-label={t(locale, 'issueInvoice')} title={t(locale, 'issueInvoice')} onClick={() => issueInvoice(invoice)}><BadgeCheck size={15} /></button>}
                                             {invoice.status !== 'cancelled' && <button className="danger" type="button" disabled={processingId === `cancel-${invoice.id}`} aria-label={t(locale, 'cancelInvoice')} title={t(locale, 'cancelInvoice')} onClick={() => cancelInvoice(invoice)}><Ban size={15} /></button>}
