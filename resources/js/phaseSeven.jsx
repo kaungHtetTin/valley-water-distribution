@@ -1,6 +1,6 @@
 import { FilterToolbar } from './ui/FilterToolbar';
 import { mobileText as mt } from './ui/mobileCopy.js';
-import { currentLocale, businessToday, formatMoney as uiMoney } from './ui/format.js';
+import { businessToday, formatMoney as uiMoney } from './ui/format.js';
 import { usePageState } from './ui/usePageState';
 import { AlertCircle, ArrowDownLeft, ArrowLeft, ArrowUpRight, BadgeCheck, Banknote, BookOpen, CalendarDays, CircleDollarSign, CreditCard, Download, FileText, Plus, Printer, RefreshCw, RotateCcw, Save, Search, TrendingUp, WalletCards, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -1005,40 +1005,12 @@ function profitAmount(amount) {
     return amount == null ? 'Unavailable' : money(amount);
 }
 
-function ProfitTrendChart({ items = [], granularity = 'month' }) {
-    const max = Math.max(1, ...items.flatMap((item) => [Number(item.invoice_revenue || 0), Number(item.operating_cost || 0)]));
-
-    return <section className="master-panel profit-chart-panel">
-        <header><div><p className="eyebrow">Performance trend</p><h2>Issued invoices and recorded operating costs</h2><span>{granularity === 'day' ? 'Daily movement for the selected month' : 'Monthly movement for the selected year'}</span></div><div className="profit-chart-legend"><span><i className="revenue" />Issued invoices</span><span><i className="cost" />Operating costs</span></div></header>
-        <div className={`profit-trend-scroll ${granularity}`}>
-            <div className="profit-trend-chart" style={{ '--profit-period-count': items.length }}>
-                {items.map((item) => <article key={item.key} title={`${item.label}: issued invoices ${money(item.invoice_revenue)}, returns ${money(item.sales_returns)}, recorded costs ${money(item.operating_cost)}, net profit ${profitAmount(item.net_profit)}`}>
-                    <div className="profit-chart-bars"><i className="revenue" style={{ height: `${Math.max(item.invoice_revenue ? 4 : 0, Number(item.invoice_revenue || 0) / max * 100)}%` }} /><i className="cost" style={{ height: `${Math.max(item.operating_cost ? 4 : 0, Number(item.operating_cost || 0) / max * 100)}%` }} /></div>
-                    <strong>{item.label}</strong>
-                    <small className={Number(item.net_profit) >= 0 ? 'positive' : 'negative'}>{item.net_profit == null ? 'N/A' : new Intl.NumberFormat(currentLocale(), { notation: 'compact', maximumFractionDigits: 1 }).format(item.net_profit)}</small>
-                </article>)}
-            </div>
-        </div>
-    </section>;
-}
-
-function ProfitCostChart({ items = [], total = 0 }) {
-    const max = Math.max(1, ...items.map((item) => Number(item.amount || 0)));
-
-    return <section className="master-panel profit-cost-panel">
-        <header><div><p className="eyebrow">Cost structure</p><h2>Operating cost breakdown</h2><span>Share of approved operating costs</span></div></header>
-        <div className="profit-cost-bars">
-            {items.length ? items.map((item) => <article key={item.key}><div><strong>{item.label}</strong><span>{total > 0 ? `${(Number(item.amount || 0) / total * 100).toFixed(1)}%` : '0%'}</span></div><i><b style={{ width: `${Number(item.amount || 0) / max * 100}%` }} /></i><small>{money(item.amount)}</small></article>) : <p className="phase10-empty">No approved costs for this period.</p>}
-        </div>
-    </section>;
-}
-
 export function ProfitLossScreen() {
     const now = new Date();
     const currentYear = String(now.getFullYear());
     const currentMonth = String(now.getMonth() + 1).padStart(2, '0');
     const [filters, setFilters] = usePageState('phaseSeven:filters:12', { view: 'yearly', year: currentYear, month: currentMonth });
-    const [state, setState] = useState({ loading: true, trend: [], expense_breakdown: [], cost_categories: [], analysis: {}, error: '' });
+    const [state, setState] = useState({ loading: true, trend: [], cost_categories: [], analysis: {}, error: '' });
     const yearOptions = Array.from({ length: Math.max(1, Number(currentYear) - 2019) }, (_, index) => String(Number(currentYear) - index));
     const monthOptions = [
         ['01', 'January'], ['02', 'February'], ['03', 'March'], ['04', 'April'], ['05', 'May'], ['06', 'June'],
@@ -1061,7 +1033,7 @@ export function ProfitLossScreen() {
         setState((current) => ({ ...current, loading: true, error: '' }));
         window.axios.get(`${base()}/profit-loss`, { params: reportParams() })
             .then(({ data }) => setState({ loading: false, ...data.data, error: '' }))
-            .catch((error) => setState({ loading: false, trend: [], expense_breakdown: [], cost_categories: [], analysis: {}, error: message(error) }));
+            .catch((error) => setState({ loading: false, trend: [], cost_categories: [], analysis: {}, error: message(error) }));
     };
 
     useEffect(() => { load(); }, []);
@@ -1100,13 +1072,6 @@ export function ProfitLossScreen() {
             </div>
 
             {state.uncosted_records > 0 && <p className="muted" role="status">Net profit is unavailable for periods with missing or unmatched historical product costs.</p>}
-
-            <ProfitTrendChart items={trend} granularity={state.period?.granularity} />
-
-            <div className="profit-report-grid">
-                <ProfitCostChart items={state.expense_breakdown || []} total={costs.operating_total} />
-                <section className="master-panel profit-loss-statement"><header><div><p className="eyebrow">Operating statement</p><h2>{state.period.date_from} to {state.period.date_to}</h2></div></header><div className="profit-row revenue"><span>Issued invoices</span><strong>{money(state.invoice_revenue)}</strong></div><div className="profit-row"><span>Less sales returns</span><strong>{money(state.sales_returns)}</strong></div><div className="profit-row total"><span>Net sales</span><strong>{money(state.revenue)}</strong></div><p className="profit-section-label">Operating costs</p><div className="profit-row"><span>Payroll</span><strong>{money(costs.payroll)}</strong></div><div className="profit-row"><span>Vehicle costs</span><strong>{money(costs.vehicle)}</strong></div><div className="profit-row"><span>Outdoor employee expenses</span><strong>{money(costs.outdoor_employee)}</strong></div><div className="profit-row"><span>Daily expenses</span><strong>{money(costs.daily_expense)}</strong></div><div className="profit-row total"><span>Total operating costs</span><strong>{money(costs.operating_total)}</strong></div><div className="profit-row"><span>Cost of goods sold</span><strong>{profitAmount(costs.cogs)}</strong></div><div className="profit-row total"><span>Total cost</span><strong>{profitAmount(costs.total)}</strong></div><div className="profit-row net"><span>Net profit or loss</span><strong>{profitAmount(state.net_profit)}</strong></div></section>
-            </div>
 
             <section className="master-panel profit-period-detail">
                 <header>

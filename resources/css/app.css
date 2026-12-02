@@ -6216,8 +6216,7 @@ label input {
 }
 
 .finance-supplier-ledger .master-panel-heading,
-.finance-supplier-list .master-panel-heading,
-.profit-loss-statement > header {
+.finance-supplier-list .master-panel-heading {
     display: flex;
     min-height: 54px;
     align-items: center;
@@ -6228,8 +6227,7 @@ label input {
 }
 
 .finance-supplier-ledger h2,
-.finance-supplier-list h2,
-.profit-loss-statement h2 {
+.finance-supplier-list h2 {
     margin: 0;
     font-size: 15px;
 }
@@ -6373,46 +6371,8 @@ label input {
     width: 100% !important;
 }
 
-.profit-loss-statement {
-    width: min(760px, 100%);
-    margin-inline: auto;
-}
-
-.profit-row {
-    display: flex;
-    min-height: 44px;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    padding: 8px 14px;
-    border-bottom: 1px solid var(--color-border);
-}
-
-.profit-row.revenue strong,
 .positive {
     color: var(--color-success);
-}
-
-.profit-row.total {
-    background: var(--color-soft);
-    font-weight: 700;
-}
-
-.profit-row.net {
-    min-height: 58px;
-    color: white;
-    background: var(--color-primary);
-    font-size: 15px;
-    font-weight: 800;
-}
-
-.profit-section-label {
-    margin: 0;
-    padding: 12px 14px 5px;
-    color: var(--color-muted);
-    font-size: 9px;
-    font-weight: 800;
-    text-transform: uppercase;
 }
 
 .profit-period-filter {
@@ -6431,15 +6391,11 @@ label input {
     justify-content: flex-start !important;
 }
 
-.profit-chart-panel,
-.profit-cost-panel,
 .profit-period-detail,
 .profit-category-detail {
     overflow: hidden;
 }
 
-.profit-chart-panel > header,
-.profit-cost-panel > header,
 .profit-period-detail > header,
 .profit-category-detail > header {
     display: flex;
@@ -6451,147 +6407,19 @@ label input {
     border-bottom: 1px solid var(--color-border);
 }
 
-.profit-chart-panel > header h2,
-.profit-cost-panel > header h2,
 .profit-period-detail > header h2,
 .profit-category-detail > header h2 {
     margin: 2px 0 1px;
     font-size: 15px;
 }
 
-.profit-chart-panel > header span,
-.profit-cost-panel > header span,
 .profit-period-detail > header span,
 .profit-category-detail > header span {
     color: var(--color-muted);
     font-size: 10px;
 }
 
-.profit-chart-legend {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-}
-
-.profit-chart-legend span {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    white-space: nowrap;
-}
-
-.profit-chart-legend i {
-    width: 9px;
-    height: 9px;
-    border-radius: 2px;
-}
-
-.profit-chart-legend i.revenue,
-.profit-chart-bars i.revenue { background: var(--color-success); }
-.profit-chart-legend i.cost,
-.profit-chart-bars i.cost { background: var(--color-warning); }
-
-.profit-trend-scroll {
-    width: 100%;
-    overflow-x: auto;
-    padding: 14px 12px 10px;
-}
-
-.profit-trend-chart {
-    display: grid;
-    min-width: 620px;
-    height: 230px;
-    grid-template-columns: repeat(var(--profit-period-count), minmax(38px, 1fr));
-    align-items: end;
-    gap: 6px;
-    border-bottom: 1px solid var(--color-border);
-    background: repeating-linear-gradient(to bottom, transparent 0, transparent 54px, color-mix(in srgb, var(--color-border) 65%, transparent) 55px);
-}
-
-.profit-trend-scroll.day .profit-trend-chart {
-    min-width: calc(var(--profit-period-count) * 46px);
-}
-
-.profit-trend-chart article {
-    display: grid;
-    height: 230px;
-    grid-template-rows: minmax(0, 1fr) 18px 18px;
-    align-items: end;
-    gap: 2px;
-    text-align: center;
-}
-
-.profit-chart-bars {
-    display: flex;
-    height: 100%;
-    align-items: end;
-    justify-content: center;
-    gap: 3px;
-}
-
-.profit-chart-bars i {
-    display: block;
-    width: min(12px, 38%);
-    min-height: 0;
-    border-radius: 3px 3px 0 0;
-    transition: height .2s ease;
-}
-
-.profit-trend-chart article > strong {
-    overflow: hidden;
-    font-size: 9px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.profit-trend-chart article > small {
-    overflow: hidden;
-    font-size: 8px;
-    font-weight: 750;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
 .negative { color: var(--color-danger); }
-
-.profit-report-grid {
-    display: grid;
-    grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
-    align-items: start;
-    gap: var(--admin-section-gap);
-}
-
-.profit-report-grid .profit-loss-statement {
-    width: 100%;
-    margin: 0;
-}
-
-.profit-cost-bars {
-    display: grid;
-    gap: 12px;
-    padding: 13px;
-}
-
-.profit-cost-bars article {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 5px 10px;
-}
-
-.profit-cost-bars article > div {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    grid-column: 1 / -1;
-}
-
-.profit-cost-bars article strong { font-size: 11px; }
-.profit-cost-bars article span,
-.profit-cost-bars article small { color: var(--color-muted); font-size: 9px; font-variant-numeric: tabular-nums; }
-.profit-cost-bars article > i { height: 7px; overflow: hidden; border-radius: 99px; background: var(--color-soft); }
-.profit-cost-bars article > i > b { display: block; height: 100%; border-radius: inherit; background: var(--color-primary); }
-.profit-cost-bars article > small { min-width: 100px; text-align: right; }
 
 .profit-period-detail {
     min-width: 0;
@@ -6650,15 +6478,10 @@ label input {
     font-variant-numeric: tabular-nums;
 }
 
-@media (max-width: 1050px) {
-    .profit-report-grid { grid-template-columns: 1fr; }
-}
-
 @media (max-width: 760px) {
     .profit-period-filter { align-items: stretch; flex-direction: column; }
     .profit-period-filter .master-field { min-width: 0; }
     .profit-category-detail > div { grid-template-columns: 1fr; }
-    .profit-chart-panel > header { align-items: flex-start; flex-direction: column; }
 }
 
 .mobile-finance {
