@@ -1005,12 +1005,66 @@ function profitAmount(amount) {
     return amount == null ? 'Unavailable' : money(amount);
 }
 
+function ProfitExpenseCategories() {
+    const [range, setRange] = useState(() => {
+        const dateTo = today();
+        return { date_from: `${dateTo.slice(0, 7)}-01`, date_to: dateTo };
+    });
+    const [appliedRange, setAppliedRange] = useState(range);
+    const [result, setResult] = useState({ loading: true, items: [], error: '' });
+
+    useEffect(() => {
+        const request = new AbortController();
+        window.axios.get(`${base()}/profit-loss`, {
+            params: { ...appliedRange, granularity: 'month' },
+            signal: request.signal,
+        }).then(({ data }) => {
+            if (!request.signal.aborted) {
+                setResult({ loading: false, items: data.data.cost_categories || [], error: '' });
+            }
+        }).catch((error) => {
+            if (!request.signal.aborted) {
+                setResult({ loading: false, items: [], error: message(error) });
+            }
+        });
+        return () => request.abort();
+    }, [appliedRange]);
+
+    const apply = (event) => {
+        event.preventDefault();
+        setResult({ loading: true, items: [], error: '' });
+        setAppliedRange({ ...range });
+    };
+
+    return <section className="master-panel profit-category-detail" aria-labelledby="profit-expenses-heading">
+        <header>
+            <div>
+                <h2 id="profit-expenses-heading">Expense categories</h2>
+                <span>Approved costs grouped by source and category</span>
+            </div>
+        </header>
+        <FilterToolbar as="form" className="master-toolbar profit-period-filter" aria-label="Expense category date range" onSubmit={apply}>
+            <Field label="From">
+                <input required type="date" value={range.date_from} max={range.date_to || undefined} onChange={(event) => setRange((current) => ({ ...current, date_from: event.target.value }))} />
+            </Field>
+            <Field label="To">
+                <input required type="date" value={range.date_to} min={range.date_from || undefined} onChange={(event) => setRange((current) => ({ ...current, date_to: event.target.value }))} />
+            </Field>
+            <button className="button primary" type="submit" disabled={result.loading}>Apply</button>
+        </FilterToolbar>
+        {result.loading ? <State loading text="Loading expense categories" /> : result.error ? <State text={result.error} /> :
+            <div className="profit-category-results">
+                {result.items.map((item) => <article key={item.label}><span>{item.label}</span><strong>{money(item.amount)}</strong></article>)}
+            </div>}
+    </section>;
+}
+
 export function ProfitLossScreen() {
     const now = new Date();
     const currentYear = String(now.getFullYear());
     const currentMonth = String(now.getMonth() + 1).padStart(2, '0');
     const [filters, setFilters] = usePageState('phaseSeven:filters:12', { view: 'yearly', year: currentYear, month: currentMonth });
-    const [state, setState] = useState({ loading: true, trend: [], cost_categories: [], analysis: {}, error: '' });
+    const [state, setState] = useState({ loading: true, trend: [], error: '' });
     const yearOptions = Array.from({ length: Math.max(1, Number(currentYear) - 2019) }, (_, index) => String(Number(currentYear) - index));
     const monthOptions = [
         ['01', 'January'], ['02', 'February'], ['03', 'March'], ['04', 'April'], ['05', 'May'], ['06', 'June'],
@@ -1033,7 +1087,7 @@ export function ProfitLossScreen() {
         setState((current) => ({ ...current, loading: true, error: '' }));
         window.axios.get(`${base()}/profit-loss`, { params: reportParams() })
             .then(({ data }) => setState({ loading: false, ...data.data, error: '' }))
-            .catch((error) => setState({ loading: false, trend: [], cost_categories: [], analysis: {}, error: message(error) }));
+            .catch((error) => setState({ loading: false, trend: [], error: message(error) }));
     };
 
     useEffect(() => { load(); }, []);
@@ -1108,8 +1162,8 @@ export function ProfitLossScreen() {
                 </div>
             </section>
 
-            <section className="master-panel profit-category-detail"><header><div><p className="eyebrow">Cost detail</p><h2>Expense categories</h2><span>Approved costs grouped by source and category</span></div></header><div>{(state.cost_categories || []).map((item) => <article key={item.label}><span>{item.label}</span><strong>{money(item.amount)}</strong></article>)}</div></section>
         </>}
+        <ProfitExpenseCategories />
     </section>;
 }
 

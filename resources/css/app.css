@@ -6448,7 +6448,7 @@ label input {
     background: var(--color-soft);
 }
 
-.profit-category-detail > div {
+.profit-category-results {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
 }
@@ -6481,7 +6481,7 @@ label input {
 @media (max-width: 760px) {
     .profit-period-filter { align-items: stretch; flex-direction: column; }
     .profit-period-filter .master-field { min-width: 0; }
-    .profit-category-detail > div { grid-template-columns: 1fr; }
+    .profit-category-results { grid-template-columns: 1fr; }
 }
 
 .mobile-finance {
