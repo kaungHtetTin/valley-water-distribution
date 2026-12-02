@@ -13231,6 +13231,7 @@ body.printing-preview-open {
 
 .master-pagination > div {
     display: flex;
+    flex-wrap: wrap;
     gap: 3px;
 }
 

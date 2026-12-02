@@ -1,7 +1,8 @@
+import { PaginationButton } from './components/PaginationButton';
 import { FilterToolbar } from './ui/FilterToolbar';
 import { formatMoney as uiMoney } from './ui/format.js';
 import { usePageState } from './ui/usePageState';
-import { AlertCircle, ChevronLeft, ChevronRight, RefreshCw, Search, ShoppingCart } from 'lucide-react';
+import { AlertCircle, RefreshCw, Search, ShoppingCart } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { StatusBadge } from './phaseFour';
 
@@ -99,9 +100,9 @@ export function SupervisorOrdersScreen({ locale = 'en', active = true, onViewOrd
                 </div>}
             </section>
             <nav className="supervisor-orders-pagination" aria-label={label('Order pages', 'အော်ဒါစာမျက်နှာများ')}>
-                <button className="pagination-button" type="button" disabled={state.loading || page <= 1} onClick={() => setPage((value) => value - 1)}><ChevronLeft size={16} />{label('Previous', 'ရှေ့စာမျက်နှာ')}</button>
+                <PaginationButton action="previous" disabled={state.loading || page <= 1} onClick={() => setPage((value) => value - 1)} />
                 <span>{page} / {state.meta.last_page || 1} · {state.meta.total || 0} {label('orders', 'အော်ဒါများ')}</span>
-                <button className="pagination-button" type="button" disabled={state.loading || page >= (state.meta.last_page || 1)} onClick={() => setPage((value) => value + 1)}>{label('Next', 'နောက်စာမျက်နှာ')}<ChevronRight size={16} /></button>
+                <PaginationButton action="next" disabled={state.loading || page >= (state.meta.last_page || 1)} onClick={() => setPage((value) => value + 1)} />
             </nav>
         </div>
     </div>;

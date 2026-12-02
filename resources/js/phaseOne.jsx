@@ -1,3 +1,4 @@
+import { PaginationButton } from './components/PaginationButton';
 import { employeeTypes, employeeTypeLabels } from './employeeTypes';
 import { FilterToolbar } from './ui/FilterToolbar';
 import { currentLocale, businessToday, formatMoney as uiMoney, formatDateTime as uiDateTime, TIME_ZONE } from './ui/format.js';
@@ -2464,7 +2465,7 @@ function TableLoading({ columns }) {
 
 function Pagination({ meta = {}, page, setPage, locale, disabled = false }) {
     if (!meta.last_page || meta.last_page <= 1) return null;
-    return <div className="master-pagination"><span>{text(locale, 'page')} {meta.current_page} {text(locale, 'of')} {meta.last_page} · {meta.total}</span><div><button className="pagination-button" type="button" disabled={disabled || page <= 1} onClick={() => setPage((value) => value - 1)} aria-label={text(locale, 'previousPage')} title={text(locale, 'previousPage')}><ChevronLeft size={16} /></button><button className="pagination-button" type="button" disabled={disabled || page >= meta.last_page} onClick={() => setPage((value) => value + 1)} aria-label={text(locale, 'nextPage')} title={text(locale, 'nextPage')}><ChevronRight size={16} /></button></div></div>;
+    return <div className="master-pagination"><span>{text(locale, 'page')} {meta.current_page} {text(locale, 'of')} {meta.last_page} · {meta.total}</span><div><PaginationButton action="previous" disabled={disabled || page <= 1} onClick={() => setPage((value) => value - 1)} /><PaginationButton action="next" disabled={disabled || page >= meta.last_page} onClick={() => setPage((value) => value + 1)} /></div></div>;
 }
 
 function normalizePayload(values, fields) {

@@ -1,3 +1,4 @@
+import { PaginationButton } from './components/PaginationButton';
 import { FilterToolbar } from './ui/FilterToolbar';
 import { mobileText as mt } from './ui/mobileCopy.js';
 import { businessToday, formatMoney as uiMoney } from './ui/format.js';
@@ -58,7 +59,7 @@ function State({ loading, text }) {
 
 function Pagination({ meta, page, setPage }) {
     if (!meta?.last_page) return null;
-    return <div className="master-pagination"><span>{meta.total} records · Page {meta.current_page} of {meta.last_page}</span><div><button className="pagination-button" type="button" aria-label="Previous page" disabled={page <= 1} onClick={() => setPage(page - 1)}>‹</button><button className="pagination-button" type="button" aria-label="Next page" disabled={page >= meta.last_page} onClick={() => setPage(page + 1)}>›</button></div></div>;
+    return <div className="master-pagination"><span>{meta.total} records · Page {meta.current_page} of {meta.last_page}</span><div><PaginationButton action="previous" disabled={page <= 1} onClick={() => setPage(page - 1)} /><PaginationButton action="next" disabled={page >= meta.last_page} onClick={() => setPage(page + 1)} /></div></div>;
 }
 
 function Field({ children, label: text, wide = false }) {
@@ -378,7 +379,7 @@ function DriverCashHandoverModal({ handovers, loading, canManage, onClose, onRec
                             <td className="numeric"><strong>{money(item.amount)}</strong></td>
                             {canManage && <td className="cash-handover-action table-actions-cell"><button className="button primary" type="button" onClick={() => chooseDriver(item)}>Receive</button></td>}
                         </tr>)}</tbody></table></div>
-                        <div className="cash-handover-pagination"><span>Showing {(activePage - 1) * perPage + 1}–{Math.min(activePage * perPage, filtered.length)} of {filtered.length} drivers</span><div><button className="pagination-button" type="button" disabled={activePage <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))} aria-label="Previous driver page">‹</button><strong>{activePage} / {lastPage}</strong><button className="pagination-button" type="button" disabled={activePage >= lastPage} onClick={() => setPage((value) => Math.min(lastPage, value + 1))} aria-label="Next driver page">›</button></div></div>
+                        <div className="cash-handover-pagination"><span>Showing {(activePage - 1) * perPage + 1}–{Math.min(activePage * perPage, filtered.length)} of {filtered.length} drivers</span><div><PaginationButton action="previous" disabled={activePage <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))} /><strong>{activePage} / {lastPage}</strong><PaginationButton action="next" disabled={activePage >= lastPage} onClick={() => setPage((value) => Math.min(lastPage, value + 1))} /></div></div>
                     </>}
                 </> : <div className="cash-handover-form">
                     <section className="cash-handover-driver-summary"><span className="cash-handover-dialog-icon"><Banknote size={18} /></span><div><small>{mt("Driver")}</small><strong>{selected.employee_name}</strong><span>{selected.employee_code}</span></div><strong>{money(selected.amount)}</strong></section>
@@ -681,11 +682,11 @@ export function FinanceReceivablesScreen({ detailId = null, onNavigate, canManag
                 <span>Showing {state.meta.from || 0}&ndash;{state.meta.to || 0} of {state.meta.total} customers</span>
                 <label>Rows per page <select aria-label="Customers per page" value={filters.per_page || 25} onChange={(event) => updateFilter('per_page', Number(event.target.value))}>{[10, 25, 50, 100].map((size) => <option key={size} value={size}>{size}</option>)}</select></label>
                 <div>
-                    <button className="pagination-button" type="button" aria-label="First page" disabled={state.meta.current_page <= 1} onClick={() => changePage(1)}>&laquo;</button>
-                    <button className="pagination-button" type="button" aria-label="Previous page" disabled={state.meta.current_page <= 1} onClick={() => changePage(state.meta.current_page - 1)}>&lsaquo;</button>
+                    <PaginationButton action="first" disabled={state.meta.current_page <= 1} onClick={() => changePage(1)} />
+                    <PaginationButton action="previous" disabled={state.meta.current_page <= 1} onClick={() => changePage(state.meta.current_page - 1)} />
                     <span aria-live="polite">Page {state.meta.current_page} of {state.meta.last_page}</span>
-                    <button className="pagination-button" type="button" aria-label="Next page" disabled={state.meta.current_page >= state.meta.last_page} onClick={() => changePage(state.meta.current_page + 1)}>&rsaquo;</button>
-                    <button className="pagination-button" type="button" aria-label="Last page" disabled={state.meta.current_page >= state.meta.last_page} onClick={() => changePage(state.meta.last_page)}>&raquo;</button>
+                    <PaginationButton action="next" disabled={state.meta.current_page >= state.meta.last_page} onClick={() => changePage(state.meta.current_page + 1)} />
+                    <PaginationButton action="last" disabled={state.meta.current_page >= state.meta.last_page} onClick={() => changePage(state.meta.last_page)} />
                 </div>
             </nav>}
         </section>
