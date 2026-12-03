@@ -113,14 +113,67 @@ function OwnerView({ data, charts }) {
     return <><div className="phase10-metrics owner">{metrics.map(([label, value, hint, tone, icon]) => <Metric key={label} label={label} value={value} hint={hint} tone={tone} icon={icon} />)}</div><div className="phase10-grid two"><BarChart title="Six-month sales" hint="Monthly invoice revenue" items={charts.sales_trend} formatter={money} /><SignalPanel title="Needs attention" hint="Current operational exceptions" items={attention} /></div></>;
 }
 
-function SalesView({ data, charts }) {
+function SalesRepresentativeTable({ representatives = [], employeeHref, onNavigate }) {
+    const percent = (value) => value == null ? '—' : `${number(value)}%`;
+
+    return <section className="phase10-panel sales-kpi-table-panel" aria-labelledby="sales-kpi-representatives">
+        <header>
+            <div>
+                <h2 id="sales-kpi-representatives">Sales representatives</h2>
+                <span>Sales achievement uses net units sold. Overall KPI is the saved monthly review score.</span>
+            </div>
+        </header>
+        <div className="master-table-wrap" role="region" aria-labelledby="sales-kpi-representatives" tabIndex={0}>
+            <table className="master-table sales-kpi-table">
+                <thead><tr>
+                    <th scope="col">No.</th>
+                    <th scope="col">Employee ID</th>
+                    <th scope="col">Name</th>
+                    <th scope="col" className="numeric">Target units</th>
+                    <th scope="col" className="numeric">Net units sold</th>
+                    <th scope="col" className="numeric">Net sales (MMK)</th>
+                    <th scope="col" className="numeric">Sales achievement %</th>
+                    <th scope="col" className="numeric">Overall KPI %</th>
+                </tr></thead>
+                <tbody>
+                    {representatives.length === 0 && <tr><td colSpan={8}>No active sales representatives.</td></tr>}
+                    {representatives.map((representative) => {
+                        const href = employeeHref?.(representative.employee_id);
+                        return <tr key={representative.employee_id} className={href ? 'clickable-row' : undefined} onClick={href ? () => onNavigate(href) : undefined}>
+                            <td>{representative.rank}</td>
+                            <td>{representative.code}</td>
+                            <th scope="row">{href ? <a href={href} onClick={(event) => {
+                                event.stopPropagation();
+                                if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+                                event.preventDefault();
+                                onNavigate(href);
+                            }}>{representative.name}</a> : representative.name}</th>
+                            <td className="numeric">{representative.target == null ? 'Not set' : number(representative.target)}</td>
+                            <td className="numeric">{number(representative.actual)}</td>
+                            <td className="numeric">{representative.amount == null ? '—' : money(representative.amount)}</td>
+                            <td className="numeric">{percent(representative.achievement)}</td>
+                            <td className="numeric">
+                                {percent(representative.overall_kpi_score)}
+                                {representative.kpi_status && representative.kpi_status !== 'approved' && <span className="muted">{titleCase(representative.kpi_status)}</span>}
+                            </td>
+                        </tr>;
+                    })}
+                </tbody>
+            </table>
+        </div>
+    </section>;
+}
+
+function SalesView({ data, charts, employeeHref, onNavigate }) {
     const s = data.summary || {};
     const hasTarget = Number(s.target) > 0;
     const targetGap = Number(s.remaining_target || 0);
     const belowTarget = Number(s.below_target || 0);
     const topArea = [...(data.area_sales || [])].sort((a, b) => Number(b.sales || b.value || 0) - Number(a.sales || a.value || 0))[0];
     const signals = [{ label: 'Remaining target', value: hasTarget ? units(targetGap) : 'Not set', tone: hasTarget ? targetGap > 0 ? 'warning' : 'success' : '' }, { label: 'Representatives below target', value: belowTarget, tone: belowTarget ? 'warning' : 'success' }, { label: 'Representatives without target', value: s.without_target || 0, tone: s.without_target ? 'warning' : '' }, { label: 'Leading territory', value: topArea?.area_name || topArea?.label || 'No sales yet' }];
-    return <><div className="phase10-metrics"><Metric label="Monthly sales" value={money(s.sales)} hint={`${s.orders || 0} invoiced orders`} tone="accent" icon={CircleDollarSign} /><Metric label="Net sales target" value={hasTarget ? units(s.target) : 'Not set'} hint={hasTarget ? `${number(s.achievement)}% achieved; ${units(s.net_quantity)} net sold` : 'Configure Staff KPI Targets'} icon={Target} /><Metric label={mt("New customers")} value={s.new_customers || 0} hint="Added during the selected month" icon={Users} /><Metric label="Territories" value={(data.area_sales || []).length} hint="Areas with sales" icon={ArrowUpRight} /></div><div className="phase10-grid two"><BarChart title="Target vs actual" hint="Net sold units by representative; FOC excluded, returns deducted" items={charts.target} valueKey="actual" secondaryKey="target" formatter={units} /><SignalPanel title="Sales focus" hint="Items that need a quick review" items={signals} /></div></>;
+    return <><div className="phase10-metrics"><Metric label="Monthly sales" value={money(s.sales)} hint={`${s.orders || 0} invoiced orders`} tone="accent" icon={CircleDollarSign} /><Metric label="Net sales target" value={hasTarget ? units(s.target) : 'Not set'} hint={hasTarget ? `${number(s.achievement)}% achieved; ${units(s.net_quantity)} net sold` : 'Configure Staff KPI Targets'} icon={Target} /><Metric label={mt("New customers")} value={s.new_customers || 0} hint="Added during the selected month" icon={Users} /><Metric label="Territories" value={(data.area_sales || []).length} hint="Areas with sales" icon={ArrowUpRight} /></div>
+        <SalesRepresentativeTable representatives={data.ranking} employeeHref={employeeHref} onNavigate={onNavigate} />
+        <div className="phase10-grid two"><BarChart title="Target vs actual" hint="Net sold units by representative; FOC excluded, returns deducted" items={charts.target} valueKey="actual" secondaryKey="target" formatter={units} /><SignalPanel title="Sales focus" hint="Items that need a quick review" items={signals} /></div></>;
 }
 
 function StockView({ data, charts }) {
@@ -142,7 +195,7 @@ function FinanceView({ data, charts }) {
     return <><div className="phase10-metrics finance"><Metric label="Revenue" value={money(s.revenue)} hint="Invoiced in the selected month" tone="accent" icon={CircleDollarSign} /><Metric label={mt("Collections")} value={money(s.collections)} hint={`${money(s.field_collections)} field`} tone="success" icon={WalletCards} /><Metric label="Debt balance" value={money(s.debt_balance)} hint="Customer receivable" tone="warning" icon={Clock3} /><Metric label={mt("Expenses")} value={money(s.expenses)} hint="Approved operating cost" icon={ArrowUpRight} /><Metric label="Net profit" value={money(s.profit)} hint="Revenue less expenses" tone={Number(s.profit) >= 0 ? 'success' : 'danger'} icon={CircleDollarSign} /><Metric label="Liquidity" value={money(Number(s.cash_balance || 0) + Number(s.bank_balance || 0))} hint="Cash plus bank" icon={WalletCards} /></div><div className="phase10-grid two"><BarChart title="Profit trend" hint="Revenue and expense for the displayed period" items={charts.profit_trend} valueKey="revenue" secondaryKey="expense" formatter={money} primaryLabel="Revenue" secondaryLabel="Expense" /><SignalPanel title="Pending finance review" hint="Current submissions awaiting action" items={pending} empty="No pending finance submissions." /></div></>;
 }
 
-export function OfficeKpiDashboard({ kind = 'owner', canViewFinance = true, canViewOperationsReport = false, locale = 'en', onNavigate }) {
+export function OfficeKpiDashboard({ kind = 'owner', canViewFinance = true, canViewOperationsReport = false, canViewEmployees = false, locale = 'en', onNavigate }) {
     const [refresh, setRefresh] = useState(0);
     const [state, setState] = useState({ loading: true, data: {}, charts: {}, error: '' });
     const dateToday = today();
@@ -213,7 +266,7 @@ export function OfficeKpiDashboard({ kind = 'owner', canViewFinance = true, canV
                 <MonthSelect value={month} throughMonth={currentMonth} onChange={(event) => setSelectedMonth(event.target.value)} />
             </label>
         </div>}
-        {state.loading ? <State loading text="Calculating dashboard KPIs" /> : state.error ? <p className="inline-error"><AlertCircle size={15} />{state.error}</p> : <>{kind === 'owner' && <OwnerView data={state.data} charts={state.charts} />}{kind === 'sales' && <SalesView data={state.data} charts={state.charts} />}{kind === 'stock' && <StockView data={state.data} charts={state.charts} />}{kind === 'delivery' && <DeliveryView data={state.data} charts={state.charts} />}{kind === 'finance' && <FinanceView data={state.data} charts={state.charts} />}</>}
+        {state.loading ? <State loading text="Calculating dashboard KPIs" /> : state.error ? <p className="inline-error"><AlertCircle size={15} />{state.error}</p> : <>{kind === 'owner' && <OwnerView data={state.data} charts={state.charts} />}{kind === 'sales' && <SalesView data={state.data} charts={state.charts} employeeHref={canViewEmployees && onNavigate ? (id) => `${officePath}/master/employees/${id}` : undefined} onNavigate={onNavigate} />}{kind === 'stock' && <StockView data={state.data} charts={state.charts} />}{kind === 'delivery' && <DeliveryView data={state.data} charts={state.charts} />}{kind === 'finance' && <FinanceView data={state.data} charts={state.charts} />}</>}
     </section>;
 }
 

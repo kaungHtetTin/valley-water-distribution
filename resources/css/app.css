@@ -3732,6 +3732,40 @@ label input {
     }
 }
 
+.sales-kpi-table-panel {
+    min-width: 0;
+}
+
+.sales-kpi-table-panel .master-table-wrap {
+    overflow-x: auto;
+}
+
+.master-table.sales-kpi-table {
+    min-width: 850px;
+}
+
+.sales-kpi-table tbody th {
+    position: static;
+    padding: var(--admin-table-cell-y) var(--admin-table-cell-x);
+    border-top: 1px solid var(--color-border);
+    background: transparent;
+    color: inherit;
+    font-size: inherit;
+    text-transform: none;
+}
+
+.sales-kpi-table tbody th a {
+    color: var(--color-primary);
+}
+
+.sales-kpi-table td.numeric {
+    white-space: nowrap;
+}
+
+.sales-kpi-table td .muted {
+    display: block;
+}
+
 .phase10-period {
     align-items: center;
     color: var(--color-muted);

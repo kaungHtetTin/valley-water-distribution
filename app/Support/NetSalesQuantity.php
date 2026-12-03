@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\DB;
 
 class NetSalesQuantity
 {
-    public static function forEmployee(int $employeeId, string $from, string $to): array
+    public static function forEmployee(int $employeeId, string $from, string $to, bool $includeAmount = false): array
     {
         $invoices = DB::table('invoices')
             ->join('orders', 'invoices.order_id', '=', 'orders.id')
@@ -31,10 +31,16 @@ class NetSalesQuantity
             ->where(fn ($query) => $query->where('original_items.item_type', 'sale')->orWhereNull('order_items.original_order_item_id'))
             ->sum('order_items.quantity');
 
-        return [
+        $result = [
             'quantity' => max($sold - $returned, 0),
             'count' => $invoiceCount + $returnCount,
             'note' => "{$sold} units sold − {$returned} units returned; {$invoiceCount} eligible invoice(s), {$returnCount} confirmed return(s). FOC excluded.",
         ];
+
+        if ($includeAmount) {
+            $result['amount'] = round((float) $invoices->sum('invoices.total') - (float) $returns->sum('returns.total'), 2);
+        }
+
+        return $result;
     }
 }

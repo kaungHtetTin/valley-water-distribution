@@ -202,9 +202,17 @@ class PhaseTenDashboardTest extends TestCase
         $originalId = DB::table('order_items')->insertGetId($item + ['order_id' => $orderId]);
         DB::table('invoice_items')->insert($item + ['invoice_id' => $invoiceId]);
         DB::table('invoice_items')->insert(array_replace($item, ['invoice_id' => $invoiceId, 'item_type' => 'foc', 'quantity' => 50]));
-        $returnId = DB::table('orders')->insertGetId(['code' => 'KPI-DASH-RETURN', 'original_order_id' => $orderId, 'order_date' => '2026-10-08', 'status' => 'confirmed']);
+        $returnId = DB::table('orders')->insertGetId(['code' => 'KPI-DASH-RETURN', 'original_order_id' => $orderId, 'order_date' => '2026-10-08', 'status' => 'confirmed', 'total' => 15000]);
         DB::table('order_items')->insert(array_replace($item, ['order_id' => $returnId, 'original_order_item_id' => $originalId, 'item_type' => 'sales_return', 'quantity' => 2.25]));
         DB::table('sales_targets')->insert(['employee_id' => $sales->employee_id, 'target_month' => '2026-10-01', 'target_amount' => 9000000]);
+        $periodId = DB::table('kpi_periods')->insertGetId(['month' => '2026-10', 'period_start' => '2026-10-01', 'period_end' => '2026-10-31']);
+        DB::table('kpi_results')->insert([
+            'kpi_period_id' => $periodId,
+            'kpi_template_id' => DB::table('kpi_staff_profiles')->where('id', $profileId)->value('kpi_template_id'),
+            'employee_id' => $sales->employee_id,
+            'overall_score' => 82.5,
+            'status' => 'approved',
+        ]);
         $this->actingAs(User::where('email', 'owner@valley.test')->firstOrFail());
         $query = '?date_from=2026-10-01&date_to=2026-10-31&refresh=1';
         $response = $this->getJson('/api/dashboards/sales'.$query)->assertOk()
@@ -214,7 +222,12 @@ class PhaseTenDashboardTest extends TestCase
             ->assertJsonPath('data.ranking.0.actual', 8.25)
             ->assertJsonPath('data.ranking.0.target', 20)
             ->assertJsonPath('data.ranking.0.achievement', 41.3)
-            ->assertJsonPath('data.ranking.1.actual', 0);
+            ->assertJsonPath('data.ranking.0.amount', 85000)
+            ->assertJsonPath('data.ranking.0.overall_kpi_score', 82.5)
+            ->assertJsonPath('data.ranking.0.kpi_status', 'approved')
+            ->assertJsonPath('data.ranking.1.actual', 0)
+            ->assertJsonPath('data.ranking.1.amount', 0)
+            ->assertJsonPath('data.ranking.1.overall_kpi_score', null);
         $chart = $this->getJson('/api/dashboard-charts/sales'.$query)->assertOk();
         $this->assertEquals($response->json('data.ranking.0.actual'), $chart->json('data.target.0.actual'));
         $this->assertEquals(20, $chart->json('data.target.0.target'));
