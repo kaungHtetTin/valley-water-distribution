@@ -3669,18 +3669,67 @@ label input {
     align-items: end;
 }
 
-.phase10-kpi-tabs {
-    min-height: 48px;
-    overflow-x: auto;
+.phase10-kpi-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+    padding: 6px 12px;
     border: 1px solid var(--color-border);
     border-radius: var(--admin-panel-radius);
     background: var(--color-surface);
     box-shadow: var(--shadow);
 }
 
+.phase10-kpi-controls .phase10-kpi-tabs {
+    flex: 1 1 480px;
+    min-width: 0;
+    min-height: 42px;
+    overflow-x: auto;
+}
+
 .phase10-kpi-tabs button {
     justify-content: center;
-    min-width: 128px;
+    min-width: 110px;
+}
+
+.phase10-kpi-month {
+    display: flex;
+    flex: 0 1 auto;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    margin-inline-start: auto;
+    color: var(--color-muted);
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.phase10-kpi-month select {
+    min-width: 0;
+    min-height: var(--admin-control-height);
+    max-width: 100%;
+    padding-inline: 8px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+    color: var(--color-text);
+    font: inherit;
+}
+
+@media (max-width: 640px) {
+    .phase10-kpi-controls .phase10-kpi-tabs {
+        flex-basis: 100%;
+    }
+
+    .phase10-kpi-month {
+        width: 100%;
+        margin-inline-start: 0;
+    }
+
+    .phase10-kpi-month select {
+        flex: 1;
+    }
 }
 
 .phase10-period {

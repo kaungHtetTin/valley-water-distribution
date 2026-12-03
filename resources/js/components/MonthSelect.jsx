@@ -2,9 +2,9 @@ import { useMemo } from 'react';
 
 const monthValue = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
 
-export function MonthSelect({ value, onChange, months = 120, ...props }) {
+export function MonthSelect({ value, onChange, months = 120, throughMonth, ...props }) {
     const options = useMemo(() => {
-        const current = new Date();
+        const current = throughMonth ? new Date(`${throughMonth}-01T00:00:00`) : new Date();
         const items = Array.from({ length: months }, (_, index) => {
             const date = new Date(current.getFullYear(), current.getMonth() - index, 1);
             return {
@@ -25,7 +25,7 @@ export function MonthSelect({ value, onChange, months = 120, ...props }) {
         }
 
         return items;
-    }, [months, value]);
+    }, [months, throughMonth, value]);
 
     return <select {...props} value={value} onChange={onChange}>{options.map((option) => <option value={option.value} key={option.value}>{option.label}</option>)}</select>;
 }
