@@ -17,15 +17,16 @@ const sections = {
     daily_totals: { label: 'Daily totals', columns: [['date', 'Date'], ['invoices', 'Invoices'], ['sales', 'Total sales', 'money'], ['cash_collected', 'Cash collected', 'money']] },
     route_sales: { label: 'Route sales', columns: [['code', 'Route'], ['name', 'Name'], ['invoices', 'Invoices'], ['amount', 'Sales', 'money']] },
     customer_sales: { label: 'Customer sales', columns: [['code', 'Customer'], ['name', 'Shop'], ['invoices', 'Invoices'], ['amount', 'Sales', 'money']] },
-    product_sales: { label: 'Product sales', columns: [['code', 'Product'], ['name', 'Name'], ['quantity', 'Quantity'], ['amount', 'Sales', 'money']] },
+    product_sales: { label: 'Product sales', totals: ['quantity', 'amount'], columns: [['code', 'Product'], ['name', 'Name'], ['quantity', 'Quantity', 'number'], ['amount', 'Sales', 'money']] },
     expenses: { label: 'Expenses', columns: [['code', 'Category'], ['name', 'Name'], ['records', 'Records'], ['amount', 'Amount', 'money']] },
     payroll: { label: 'Payroll', columns: [['code', 'Staff group'], ['gross', 'Gross', 'money'], ['deductions', 'Deductions', 'money'], ['amount', 'Net pay', 'money']] },
     drivers: { label: 'Driver performance', columns: [['code', 'Driver'], ['name', 'Name'], ['deliveries', 'Stops'], ['completion', 'Completion', 'percent'], ['quantity', 'Delivered'], ['returned', 'Returned'], ['damaged', 'Damaged']] },
-    stock: { label: 'Stock movement', columns: [['code', 'Product'], ['name', 'Name'], ['warehouse', 'Warehouse'], ['in', 'In'], ['out', 'Out'], ['net', 'Net']] },
+    stock: { label: 'Stock movement', totals: ['in', 'out', 'net'], columns: [['code', 'Product'], ['name', 'Name'], ['warehouse', 'Warehouse'], ['in', 'In', 'number'], ['out', 'Out', 'number'], ['net', 'Net', 'number']] },
 };
 
 function formatValue(value, type) {
     if (type === 'money') return money(value);
+    if (type === 'number') return number(value);
     if (type === 'percent') return `${number(value)}%`;
     return typeof value === 'number' ? number(value) : (value ?? '—');
 }
@@ -61,6 +62,8 @@ export function OperationsReportScreen({ locale = 'en' }) {
     const summary = report.summary || {};
     const meta = report.meta || {};
     const rows = report.breakdowns?.[section] || [];
+    const totalColumns = sections[section].columns.filter(([key]) => sections[section].totals?.includes(key));
+    const totals = Object.fromEntries(totalColumns.map(([key]) => [key, rows.reduce((sum, row) => sum + Number(row[key] || 0), 0)]));
     const trendMax = useMemo(() => Math.max(1, ...(report.trend || []).flatMap((item) => [Number(item.sales || 0), Number(item.cash_collected || 0), Number(item.expenses || 0)])), [report.trend]);
 
     const applyPreset = (preset) => {
@@ -113,7 +116,16 @@ export function OperationsReportScreen({ locale = 'en' }) {
         <section className="master-panel report-breakdown-panel">
             <header className="report-panel-heading"><div><p className="eyebrow">{t('DETAILS')}</p><h2>{t('Operational breakdown')}</h2><span>{t(sections[section].label)} {t('for the selected period')}{section === 'daily_totals' && ` | ${t('Cash collected is company-wide')}`}</span></div><strong>{number(rows.length)} {t('records')}</strong></header>
             <div className="customer-history-tabs report-tabs" role="tablist">{Object.entries(sections).map(([key, config]) => <button className={section === key ? 'is-active' : ''} type="button" role="tab" aria-selected={section === key} onClick={() => setSection(key)} key={key}>{t(config.label)}</button>)}</div>
-            <div className="master-table-wrap"><table className="master-table operations-report-table"><thead><tr>{sections[section].columns.map(([, label, type]) => <th className={type ? 'numeric' : ''} key={label}>{t(label)}</th>)}</tr></thead><tbody>{rows.length ? rows.map((row, index) => <tr key={`${row.code || row.name}-${index}`}>{sections[section].columns.map(([key, label, type]) => <td className={type ? 'numeric' : ''} key={label}>{formatValue(row[key], type)}</td>)}</tr>) : <tr><td className="report-empty" colSpan={sections[section].columns.length}>{t('No records for this report section.')}</td></tr>}</tbody></table></div>
+            <div className={`master-table-wrap${totalColumns.length ? ' operations-report-totals-wrap' : ''}`}>
+                <table className="master-table operations-report-table">
+                    <thead><tr>{sections[section].columns.map(([, label, type]) => <th className={type ? 'numeric' : ''} key={label}>{t(label)}</th>)}</tr></thead>
+                    <tbody>{rows.length ? rows.map((row, index) => <tr key={`${row.code || row.name}-${index}`}>{sections[section].columns.map(([key, label, type]) => <td className={type ? 'numeric' : ''} key={label}>{formatValue(row[key], type)}</td>)}</tr>) : <tr><td className="report-empty" colSpan={sections[section].columns.length}>{t('No records for this report section.')}</td></tr>}</tbody>
+                    {totalColumns.length > 0 && <tfoot><tr>
+                        <th scope="row" colSpan={sections[section].columns.length - totalColumns.length}>{t('Total')}</th>
+                        {totalColumns.map(([key, , type]) => <td className="numeric" key={key}>{formatValue(totals[key], type)}</td>)}
+                    </tr></tfoot>}
+                </table>
+            </div>
         </section>
     </section>;
 }

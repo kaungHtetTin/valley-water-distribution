@@ -16936,6 +16936,34 @@ body.filter-drawer-open::after {
     white-space: nowrap;
 }
 
+.operations-report-page .operations-report-totals-wrap {
+    max-height: min(480px, 60vh);
+    overflow: auto;
+}
+
+.operations-report-page .operations-report-table tfoot :is(th, td) {
+    position: sticky;
+    top: auto;
+    bottom: 0;
+    z-index: 2;
+    background: var(--color-soft);
+    color: var(--color-text);
+    box-shadow: inset 0 1px var(--color-border);
+    font-size: inherit;
+    font-weight: 800;
+}
+
+@media print {
+    .operations-report-page .operations-report-totals-wrap {
+        max-height: none;
+        overflow: visible;
+    }
+
+    .operations-report-page .operations-report-table tfoot :is(th, td) {
+        position: static;
+    }
+}
+
 .report-filter-panel > form[data-shell-filter='true'] label {
     display: grid;
     width: 100%;
