@@ -1,3 +1,4 @@
+import { PaginationButton } from './components/PaginationButton';
 import { employeeTypes, employeeTypeLabels } from './employeeTypes';
 import { FilterToolbar } from './ui/FilterToolbar';
 import { formatDateTime as uiDateTime, currentLocale } from './ui/format.js';
@@ -1200,7 +1201,7 @@ function WorkspaceState({ icon: Icon, title, action, actionLabel, loading = fals
 
 function Pagination({ meta = {}, page, setPage, locale }) {
     if (!meta.last_page || meta.last_page <= 1) return null;
-    return <div className="master-pagination"><span>{t(locale, 'page')} {meta.current_page} / {meta.last_page} - {meta.total}</span><div><button type="button" disabled={page <= 1} onClick={() => setPage((value) => value - 1)} aria-label="Previous page"><ChevronLeft size={16} /></button><button type="button" disabled={page >= meta.last_page} onClick={() => setPage((value) => value + 1)} aria-label="Next page"><ChevronRight size={16} /></button></div></div>;
+    return <div className="master-pagination"><span>{t(locale, 'page')} {meta.current_page} / {meta.last_page} - {meta.total}</span><div><PaginationButton action="previous" disabled={page <= 1} onClick={() => setPage((value) => value - 1)} /><PaginationButton action="next" disabled={page >= meta.last_page} onClick={() => setPage((value) => value + 1)} /></div></div>;
 }
 
 function meters(value) {

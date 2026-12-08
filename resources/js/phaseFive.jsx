@@ -1,3 +1,4 @@
+import { PaginationButton } from './components/PaginationButton';
 import { FilterToolbar } from './ui/FilterToolbar';
 import { formatDate as uiDate, formatDateTime as uiDateTime, currentLocale, businessToday, formatMoney as uiMoney } from './ui/format.js';
 import { usePageState, useUpdateEffect } from './ui/usePageState';
@@ -1676,7 +1677,7 @@ function StatusBadge({ status, locale }) {
 
 function Pagination({ meta = {}, page, setPage }) {
     if (!meta.last_page || meta.last_page <= 1) return null;
-    return <div className="master-pagination"><span>Page {meta.current_page} of {meta.last_page} · {meta.total}</span><div><button type="button" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>Previous</button><button type="button" disabled={page >= meta.last_page} onClick={() => setPage((value) => value + 1)}>Next</button></div></div>;
+    return <div className="master-pagination"><span>Page {meta.current_page} of {meta.last_page} · {meta.total}</span><div><PaginationButton action="previous" disabled={page <= 1} onClick={() => setPage((value) => value - 1)} /><PaginationButton action="next" disabled={page >= meta.last_page} onClick={() => setPage((value) => value + 1)} /></div></div>;
 }
 
 function money(value) { return uiMoney(value); }

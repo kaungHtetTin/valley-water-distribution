@@ -1,0 +1,1 @@
+import{t as e}from"./mobileCopy-DoffPdaD.js";import{l as t}from"./format-DF06AT69.js";var n=t(),r={first:`First`,previous:`Previous`,next:`Next`,last:`Last`};function i({action:t,disabled:i,onClick:a}){return(0,n.jsx)(`button`,{className:`pagination-button`,type:`button`,disabled:i,onClick:a,children:e(r[t])})}export{i as t};

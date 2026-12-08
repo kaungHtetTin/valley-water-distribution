@@ -1,3 +1,4 @@
+import { PaginationButton } from './components/PaginationButton';
 import { FilterToolbar } from './ui/FilterToolbar';
 import { mobileText as mt } from './ui/mobileCopy.js';
 import { formatDateTime as uiDateTime, currentLocale, businessToday, formatMoney as uiMoney } from './ui/format.js';
@@ -958,7 +959,7 @@ export function InvoicesScreen({ locale, canManage = false, detailId = null, onN
     }, [filters.search, filters.status, filters.date, filters.customer_id]);
 
     useEffect(() => {
-        setViewing(detailId ? { invoice: { id: detailId }, items: null } : null);
+        setViewing(detailId ? { invoice: { id: detailId } } : null);
     }, [detailId]);
 
     const issueInvoice = async (invoice) => {
@@ -992,7 +993,10 @@ export function InvoicesScreen({ locale, canManage = false, detailId = null, onN
     };
     const showInvoiceActions = canManage && state.items.some((invoice) => invoice.status !== 'cancelled');
 
-    if (detailId && viewing) return <InvoiceDetailPage viewing={viewing} locale={locale} canManage={canManage} processingId={processingId} onIssue={issueInvoice} onCancelInvoice={cancelInvoice} onClose={() => onNavigate?.(invoiceListPath)} />;
+    const closeInvoice = () => {
+        setViewing(null);
+        if (detailId) onNavigate?.(invoiceListPath);
+    };
 
     return (
         <section className="master-workspace invoice-workspace">
@@ -1033,19 +1037,19 @@ export function InvoicesScreen({ locale, canManage = false, detailId = null, onN
                 {(state.error || meta.error) && <div className="inline-error"><AlertCircle size={15} /> {state.error || meta.error}</div>}
                 {state.loading ? <WorkspaceState icon={RefreshCw} title={t(locale, 'loading')} loading compact /> : state.items.length === 0 ? <WorkspaceState icon={FileText} title={t(locale, 'empty')} compact /> : (
                     <div className="master-table-wrap">
-                        <table className="master-table invoice-table">
-                            <thead><tr><th>{t(locale, 'invoices')}</th><th>{t(locale, 'order')}</th><th>{t(locale, 'customer')}</th><th>{t(locale, 'invoiceDate')}</th><th>{t(locale, 'dueDate')}</th><th>{t(locale, 'total')}</th><th>{t(locale, 'status')}</th>{showInvoiceActions && <th className="invoice-actions-header">{t(locale, 'actions')}</th>}</tr></thead>
+                        <table className={showInvoiceActions ? 'master-table invoice-table has-actions' : 'master-table invoice-table'}>
+                            <thead><tr><th>{t(locale, 'invoices')}</th><th>{t(locale, 'order')}</th><th>{t(locale, 'customer')}</th><th>{t(locale, 'invoiceDate')}</th><th>{t(locale, 'dueDate')}</th><th>{t(locale, 'total')}</th><th className="invoice-status-column">{t(locale, 'status')}</th>{showInvoiceActions && <th className="table-actions-header">{t(locale, 'actions')}</th>}</tr></thead>
                             <tbody>
                                 {state.items.map((invoice) => (
-                                    <tr className="clickable-row" key={invoice.id} tabIndex={0} onClick={() => onNavigate?.(`${invoiceListPath}/${invoice.id}`)} onKeyDown={(event) => { if (event.target === event.currentTarget && ['Enter', ' '].includes(event.key)) { event.preventDefault(); onNavigate?.(`${invoiceListPath}/${invoice.id}`); } }}>
+                                    <tr className="clickable-row" key={invoice.id} tabIndex={0} onClick={() => setViewing({ invoice })} onKeyDown={(event) => { if (event.target === event.currentTarget && ['Enter', ' '].includes(event.key)) { event.preventDefault(); setViewing({ invoice }); } }}>
                                         <td><strong>{invoice.code}</strong><span className="muted">{t(locale, 'updated')}: {formatDateTime(invoice.updated_at)}</span></td>
                                         <td><strong>{invoice.order_code || '-'}</strong><span className="muted">{t(locale, invoice.payment_type || '')}</span></td>
                                         <td><strong>{invoice.shop_name}</strong><span className="muted">{invoice.customer_code || t(locale, 'guestCustomer')} · {invoice.area || '-'} / {invoice.route || '-'}</span></td>
                                         <td>{invoice.invoice_date}</td>
                                         <td>{invoice.due_date || '-'}</td>
                                         <td className="numeric">{money(invoice.total)}</td>
-                                        <td><StatusBadge status={invoice.status} locale={locale} /></td>
-                                        {showInvoiceActions && <td className="invoice-actions-cell" onClick={(event) => event.stopPropagation()}><div className="row-actions">
+                                        <td className="invoice-status-column"><StatusBadge status={invoice.status} locale={locale} /></td>
+                                        {showInvoiceActions && <td className="table-actions-cell" onClick={(event) => event.stopPropagation()}><div className="row-actions">
                                             {invoice.status === 'draft' && <button type="button" disabled={processingId === `issue-${invoice.id}`} aria-label={t(locale, 'issueInvoice')} title={t(locale, 'issueInvoice')} onClick={() => issueInvoice(invoice)}><BadgeCheck size={15} /></button>}
                                             {invoice.status !== 'cancelled' && <button className="danger" type="button" disabled={processingId === `cancel-${invoice.id}`} aria-label={t(locale, 'cancelInvoice')} title={t(locale, 'cancelInvoice')} onClick={() => cancelInvoice(invoice)}><Ban size={15} /></button>}
                                         </div></td>}
@@ -1058,16 +1062,27 @@ export function InvoicesScreen({ locale, canManage = false, detailId = null, onN
 
                 <Pagination meta={state.pageMeta} page={page} setPage={setPage} />
             </div>
+            {viewing && <InvoiceDetailModal
+                key={viewing.invoice.id}
+                viewing={viewing}
+                locale={locale}
+                canManage={canManage}
+                processingId={processingId}
+                actionError={state.error}
+                onIssue={issueInvoice}
+                onCancelInvoice={cancelInvoice}
+                onClose={closeInvoice}
+            />}
 
         </section>
     );
 }
 
-function InvoiceDetailPage({ viewing, locale, canManage, processingId, onIssue, onCancelInvoice, onClose }) {
-    const [state, setState] = useState(() => viewing.items ? { loading: false, invoice: viewing.invoice, items: viewing.items, error: '' } : { loading: true, invoice: viewing.invoice, items: [], error: '' });
+function InvoiceDetailModal({ viewing, locale, canManage, processingId, actionError, onIssue, onCancelInvoice, onClose }) {
+    const titleId = useId();
+    const [state, setState] = useState({ loading: true, invoice: viewing.invoice, items: [], error: '' });
 
     useEffect(() => {
-        if (viewing.items) return undefined;
         let mounted = true;
         window.axios.get(`${apiBase('invoices')}/${viewing.invoice.id}`)
             .then(({ data }) => mounted && setState({ loading: false, invoice: data.data.invoice, items: data.data.items, error: '' }))
@@ -1090,41 +1105,55 @@ function InvoiceDetailPage({ viewing, locale, canManage, processingId, onIssue, 
         total: ['Total MMK', money(state.invoice.total)],
         notes: state.invoice.notes,
     });
-    const actions = <>
-        <button className="icon-button" type="button" disabled={state.loading} title={mt("Print invoice")} aria-label={mt("Print invoice")} onClick={printInvoice}><Printer size={16} /></button>
-        {canManage && state.invoice.status !== 'cancelled' && <>
-            {state.invoice.status === 'draft' && <button className="button primary" type="button" disabled={processingId === `issue-${state.invoice.id}`} onClick={() => onIssue(state.invoice)}><BadgeCheck size={15} /> {t(locale, 'issueInvoice')}</button>}
-            <button className="button danger" type="button" disabled={processingId === `cancel-${state.invoice.id}`} onClick={() => onCancelInvoice(state.invoice)}><Ban size={15} /> {t(locale, 'cancelInvoice')}</button>
-        </>}
-    </>;
+    const invoice = state.invoice;
+    const busy = Boolean(processingId);
+    const ready = !state.loading && !state.error;
 
-    return (
-        <DetailPage eyebrow={t(locale, 'invoices')} title={state.invoice.code || t(locale, 'loading')} subtitle={state.invoice.shop_name} onBack={onClose} actions={actions}
-            aside={!state.loading && <DetailPanel eyebrow={t(locale, 'summary')}><section className="invoice-total-card record-page-summary"><FileText size={18} /><div><small>{state.invoice.shop_name}</small><strong>{money(state.invoice.total)}</strong><span>{state.invoice.invoice_date} · {state.invoice.order_code || '-'} · <StatusBadge status={state.invoice.status} locale={locale} /></span></div></section></DetailPanel>}
-        >
-            {state.error && <div className="inline-error"><AlertCircle size={15} /> {state.error}</div>}
-            {state.loading ? <WorkspaceState icon={RefreshCw} title={t(locale, 'loading')} loading compact /> : <>
-                    <DetailPanel eyebrow={t(locale, 'details')} title={t(locale, 'invoice')}>
-                        <dl className="record-page-facts">
-                            <div><dt>{t(locale, 'customer')}</dt><dd>{state.invoice.customer_code || t(locale, 'guestCustomer')}</dd></div>
-                            <div><dt>{t(locale, 'recipientName')}</dt><dd>{state.invoice.shop_name}</dd></div>
-                            <div><dt>{t(locale, 'area')} / {t(locale, 'route')}</dt><dd>{state.invoice.area || '-'} / {state.invoice.route || '-'}</dd></div>
-                            <div><dt>{t(locale, 'address')}</dt><dd>{state.invoice.delivery_address || '-'}</dd></div>
-                            <div><dt>{t(locale, 'dueDate')}</dt><dd>{state.invoice.due_date || '-'}</dd></div>
-                            <div><dt>{t(locale, 'notes')}</dt><dd>{state.invoice.notes || '-'}</dd></div>
-                        </dl>
-                    </DetailPanel>
-                    <DetailPanel eyebrow={t(locale, 'items')} title={`${state.items.length} ${t(locale, 'items')}`}>
-                        <div className="master-table-wrap">
-                            <table className="master-table invoice-item-table">
-                                <thead><tr><th>{t(locale, 'product')}</th><th>{t(locale, 'quantity')}</th><th>{t(locale, 'price')}</th><th>{t(locale, 'total')}</th></tr></thead>
-                                <tbody>{state.items.map((item) => <tr key={item.id}><td><strong>{item.product_name}</strong><span className="muted">{item.product_sku} · {item.unit}</span><small className="line-item-calculation">{itemQuantityPriceLabel(item)}</small></td><td className="numeric">{Number(item.quantity).toLocaleString(currentLocale())}</td><td className="numeric">{money(item.unit_price)}</td><td className="numeric">{money(item.line_total)}</td></tr>)}</tbody>
-                            </table>
-                        </div>
-                    </DetailPanel>
+    return <div className="modal-backdrop" onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !busy) onClose();
+    }}>
+        <section className="master-dialog invoice-detail-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+            <header>
+                <div>
+                    <h2 id={titleId}>{invoice.code || t(locale, 'invoice')}</h2>
+                    {ready && <StatusBadge status={invoice.status} locale={locale} />}
+                </div>
+                <button className="icon-button" type="button" disabled={busy} aria-label={mt('Close')} onClick={onClose}><X size={17} /></button>
+            </header>
+            <div className="master-form-body invoice-detail-body">
+                {(state.error || actionError) && <div className="inline-error" role="alert"><AlertCircle size={15} /> {state.error || actionError}</div>}
+                {state.loading && <WorkspaceState icon={RefreshCw} title={t(locale, 'loading')} loading compact />}
+                {ready && <>
+                    <dl className="record-page-facts">
+                        <div><dt>{t(locale, 'customer')}</dt><dd>{[invoice.shop_name, invoice.customer_code].filter(Boolean).join(' · ') || t(locale, 'guestCustomer')}</dd></div>
+                        {invoice.order_code && <div><dt>{t(locale, 'order')}</dt><dd>{invoice.order_code}</dd></div>}
+                        <div><dt>{t(locale, 'invoiceDate')}</dt><dd>{invoice.invoice_date}</dd></div>
+                        {invoice.due_date && <div><dt>{t(locale, 'dueDate')}</dt><dd>{invoice.due_date}</dd></div>}
+                        {(invoice.area || invoice.route) && <div><dt>{t(locale, 'area')} / {t(locale, 'route')}</dt><dd>{[invoice.area, invoice.route].filter(Boolean).join(' / ')}</dd></div>}
+                        {invoice.delivery_address && <div><dt>{t(locale, 'address')}</dt><dd>{invoice.delivery_address}</dd></div>}
+                        {invoice.notes && <div><dt>{t(locale, 'notes')}</dt><dd>{invoice.notes}</dd></div>}
+                    </dl>
+                    <div className="master-table-wrap" role="region" aria-label={t(locale, 'items')} tabIndex={0}>
+                        <table className="master-table invoice-item-table">
+                            <thead><tr><th scope="col">{t(locale, 'product')}</th><th scope="col">{t(locale, 'quantity')}</th><th scope="col">{t(locale, 'price')}</th><th scope="col">{t(locale, 'total')}</th></tr></thead>
+                            <tbody>{state.items.map((item) => <tr key={item.id}>
+                                <td><strong>{item.product_name}</strong><span className="muted">{[item.product_sku, item.unit].filter(Boolean).join(' · ')}</span></td>
+                                <td className="numeric">{Number(item.quantity).toLocaleString(currentLocale())}</td>
+                                <td className="numeric">{money(item.unit_price)}</td>
+                                <td className="numeric">{money(item.line_total)}</td>
+                            </tr>)}</tbody>
+                            <tfoot><tr><th scope="row" colSpan={3}>{t(locale, 'total')}</th><td className="numeric"><strong>{money(invoice.total)}</strong></td></tr></tfoot>
+                        </table>
+                    </div>
                 </>}
-        </DetailPage>
-    );
+            </div>
+            {ready && <footer>
+                <button className="button" type="button" onClick={printInvoice}><Printer size={16} />{mt('Print invoice')}</button>
+                {canManage && invoice.status === 'draft' && <button className="button primary" type="button" disabled={busy} onClick={() => onIssue(invoice)}><BadgeCheck size={15} />{t(locale, 'issueInvoice')}</button>}
+                {canManage && invoice.status !== 'cancelled' && <button className="button danger" type="button" disabled={busy} onClick={() => onCancelInvoice(invoice)}><Ban size={15} />{t(locale, 'cancelInvoice')}</button>}
+            </footer>}
+        </section>
+    </div>;
 }
 
 function OrderCustomerCombobox({ customers, value, onChange, locale = 'en', required = true }) {
@@ -2393,7 +2422,7 @@ function StatusTabs({ label, locale, statuses, value, onChange }) {
 
 function Pagination({ meta = {}, page, setPage }) {
     if (!meta.last_page || meta.last_page <= 1) return null;
-    return <div className="master-pagination"><span>Page {meta.current_page} of {meta.last_page} · {meta.total}</span><div><button type="button" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>{mt("Previous")}</button><button type="button" disabled={page >= meta.last_page} onClick={() => setPage((value) => value + 1)}>{mt("Next")}</button></div></div>;
+    return <div className="master-pagination"><span>Page {meta.current_page} of {meta.last_page} · {meta.total}</span><div><PaginationButton action="previous" disabled={page <= 1} onClick={() => setPage((value) => value - 1)} /><PaginationButton action="next" disabled={page >= meta.last_page} onClick={() => setPage((value) => value + 1)} /></div></div>;
 }
 
 function priceForProduct(product, priceTypeId) {

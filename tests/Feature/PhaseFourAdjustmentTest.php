@@ -85,6 +85,10 @@ class PhaseFourAdjustmentTest extends TestCase
             ->assertJsonPath('data.summary.outstanding_amount', 18000)
             ->assertJsonFragment(['type' => 'sales_return', 'reference' => $returnCode, 'credit' => 9000]);
 
+        $this->getJson('/api/finance/profit-loss?date_from=2026-08-01&date_to=2026-08-31')
+            ->assertOk()
+            ->assertJsonPath('data.sales_returns', 9000);
+
         $this->postJson('/api/order-adjustments', [
             'type' => 'sales_return',
             'original_order_id' => $originalOrderId,

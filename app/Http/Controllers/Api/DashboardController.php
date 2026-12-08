@@ -103,7 +103,7 @@ class DashboardController extends Controller
         return ['as_of' => $through, 'kpis' => ['today_sales' => $todaySales, 'monthly_sales' => $monthlySales, 'annual_sales' => $annualSales, 'cash_balance' => $cashBalance, 'bank_balance' => $bankBalance, 'outstanding_credit' => $outstanding, 'warehouse_value' => $warehouseValue, 'vehicle_cost' => $vehicleCost, 'salary_cost' => $salaryCost, 'outdoor_expense' => $outdoorExpense, 'net_profit' => $netProfit, 'target_amount' => $target, 'target_achievement' => $target > 0 ? round($monthlySales / $target * 100, 1) : null, 'customer_count' => DB::table('customers')->where('is_active', true)->count(), 'field_collection' => $fieldCollections], 'recent_orders' => $recentOrders, 'attention' => ['pending_orders' => DB::table('orders')->where('status', 'pending')->count(), 'submitted_collections' => DB::table('collections')->where('status', 'submitted')->count(), 'submitted_expenses' => DB::table('expenses')->where('status', 'submitted')->count(), 'submitted_vehicle_records' => DB::table('vehicle_costs')->where('status', 'submitted')->count(), 'stock_alerts' => DB::table('stock_balances')->where('quantity', '<=', 100)->count()]];
     }
 
-    private function sales(Request $request): array
+    private function sales(Request $request, bool $includeRepresentativeDetails = true): array
     {
         [$from, $to] = $this->periodRange($request);
         $month = Carbon::parse($from)->startOfMonth()->toDateString();
@@ -119,12 +119,40 @@ class DashboardController extends Controller
             ->get()->keyBy('employee_id');
         $areaSales = $invoices->groupBy('area_name')->map(fn ($rows, $area) => ['label' => $area ?: 'Unassigned', 'value' => (float) $rows->sum('total')])->sortByDesc('value')->values();
         $employees = DB::table('employees')->leftJoin('routes', 'employees.assigned_route_id', '=', 'routes.id')->where('employees.employee_type', 'sales')->where('employees.is_active', true)->whereNull('employees.deleted_at')->get(['employees.id', 'employees.code', 'employees.name', 'employees.assigned_route_id', 'routes.name as route_name']);
-        $ranking = $employees->map(function ($employee) use ($from, $to, $targets, $monthCount) {
-            $actual = NetSalesQuantity::forEmployee((int) $employee->id, $from, $to)['quantity'];
+        $canViewScores = $includeRepresentativeDetails && $monthCount === 1
+            && in_array('office.kpi.view', AppAccess::permissionsForRole($request->user()?->role), true);
+        $reviews = $canViewScores
+            ? DB::table('kpi_results')
+                ->join('kpi_periods', 'kpi_results.kpi_period_id', '=', 'kpi_periods.id')
+                ->where('kpi_periods.month', substr($month, 0, 7))
+                ->whereIn('kpi_results.employee_id', $employees->pluck('id'))
+                ->get(['kpi_results.employee_id', 'kpi_results.overall_score', 'kpi_results.status'])
+                ->keyBy('employee_id')
+            : collect();
+
+        $ranking = $employees->map(function ($employee) use ($from, $to, $targets, $monthCount, $reviews, $includeRepresentativeDetails) {
+            $sales = NetSalesQuantity::forEmployee((int) $employee->id, $from, $to, $includeRepresentativeDetails);
+            $actual = $sales['quantity'];
             $monthlyTarget = $targets->get($employee->id)?->target;
             $target = $monthlyTarget === null ? null : (float) $monthlyTarget * $monthCount;
+            $representative = [
+                'employee_id' => $employee->id,
+                'code' => $employee->code,
+                'name' => $employee->name,
+                'route_name' => $employee->route_name,
+                'actual' => $actual,
+                'target' => $target,
+                'achievement' => $target > 0 ? round($actual / $target * 100, 1) : null,
+            ];
 
-            return ['employee_id' => $employee->id, 'code' => $employee->code, 'name' => $employee->name, 'route_name' => $employee->route_name, 'actual' => $actual, 'target' => $target, 'achievement' => $target > 0 ? round($actual / $target * 100, 1) : null];
+            if ($includeRepresentativeDetails) {
+                $review = $reviews->get($employee->id);
+                $representative['amount'] = $sales['amount'];
+                $representative['overall_kpi_score'] = $review ? (float) $review->overall_score : null;
+                $representative['kpi_status'] = $review?->status;
+            }
+
+            return $representative;
         })->sortByDesc('actual')->values()->map(fn ($item, $index) => $item + ['rank' => $index + 1]);
         $topCustomers = $invoices->groupBy('customer_id')->map(function ($rows) {
             $first = $rows->first();
@@ -209,7 +237,7 @@ class DashboardController extends Controller
             return ['sales_trend' => $salesTrend, 'cash_flow' => $hasRange ? $this->cashFlowRange($rangeFrom, $rangeTo) : $this->cashFlow($date), 'mix' => [['label' => 'Sales', 'value' => (float) $salesTrend->sum('value')], ['label' => 'Collections', 'value' => (float) DB::table('collections')->where('status', 'approved')->whereBetween('collection_date', [$hasRange ? $rangeFrom : $date->copy()->startOfYear()->toDateString(), $date->toDateString()])->sum('amount')], ['label' => 'Receivable', 'value' => $this->outstanding($date->toDateString())]]];
         }
         if ($dashboard === 'sales') {
-            $sales = $this->sales($request);
+            $sales = $this->sales($request, includeRepresentativeDetails: false);
 
             return ['sales_trend' => $salesTrend, 'area_sales' => $sales['area_sales'], 'target' => $sales['ranking']->map(fn ($item) => ['label' => $item['name'], 'actual' => $item['actual'], 'target' => $item['target']])];
         }

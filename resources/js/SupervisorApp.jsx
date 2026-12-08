@@ -1,3 +1,4 @@
+import { PaginationButton } from './components/PaginationButton';
 import { FilterToolbar } from './ui/FilterToolbar';
 import { mobileText as mt } from './ui/mobileCopy.js';
 import { currentLocale, formatMoney as uiMoney, formatDate as uiDate } from './ui/format.js';
@@ -238,7 +239,7 @@ export function SupervisorNewCustomersScreen({ locale = 'en' }) {
             <div><strong>{customer.shop_name}</strong><small>{customer.employee_name} · {customer.employee_code}</small><small>{customer.code} · {customer.contact_name}</small><small>{customer.phone}</small>{customer.address && <small>{customer.address}</small>}<small>{my ? 'စာရင်းသွင်းသည့်နေ့' : 'Joined'}: {dateLabel(customer.created_at)}</small>{!customer.is_active && <small>{my ? 'အသုံးမပြုတော့ပါ။ KPI တွင် မရေတွက်ပါ။' : 'Inactive — excluded from KPI'}</small>}</div>
             <div>{customer.acquisition_approved_at ? <><span className="status success">{my ? 'အတည်ပြုပြီး' : mt("Approved")}</span><small>{dateLabel(customer.acquisition_approved_at)}</small><small>{customer.approved_by_name}</small></> : <button className="button primary" type="button" disabled={saving !== null} onClick={() => approve(customer.id)}>{saving === customer.id ? (my ? 'သိမ်းနေသည်…' : 'Approving…') : (my ? 'အတည်ပြုမည်' : 'Approve')}</button>}</div>
         </article>)}</div>}
-        {state.meta.last_page > 1 && <div className="supervisor-acquisition-pagination"><button className="button" type="button" disabled={state.loading || saving !== null || page <= 1} onClick={() => setPage((value) => value - 1)}>{my ? 'ရှေ့သို့' : mt("Previous")}</button><span>{page} / {state.meta.last_page}</span><button className="button" type="button" disabled={state.loading || saving !== null || page >= state.meta.last_page} onClick={() => setPage((value) => value + 1)}>{my ? 'နောက်သို့' : mt("Next")}</button></div>}
+        {state.meta.last_page > 1 && <div className="supervisor-acquisition-pagination"><PaginationButton action="previous" disabled={state.loading || saving !== null || page <= 1} onClick={() => setPage((value) => value - 1)} /><span>{page} / {state.meta.last_page}</span><PaginationButton action="next" disabled={state.loading || saving !== null || page >= state.meta.last_page} onClick={() => setPage((value) => value + 1)} /></div>}
     </section></div>;
 }
 

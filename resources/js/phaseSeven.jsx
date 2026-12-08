@@ -1,6 +1,7 @@
+import { PaginationButton } from './components/PaginationButton';
 import { FilterToolbar } from './ui/FilterToolbar';
 import { mobileText as mt } from './ui/mobileCopy.js';
-import { currentLocale, businessToday, formatMoney as uiMoney } from './ui/format.js';
+import { businessToday, formatMoney as uiMoney } from './ui/format.js';
 import { usePageState } from './ui/usePageState';
 import { AlertCircle, ArrowDownLeft, ArrowLeft, ArrowUpRight, BadgeCheck, Banknote, BookOpen, CalendarDays, CircleDollarSign, CreditCard, Download, FileText, Plus, Printer, RefreshCw, RotateCcw, Save, Search, TrendingUp, WalletCards, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -58,7 +59,7 @@ function State({ loading, text }) {
 
 function Pagination({ meta, page, setPage }) {
     if (!meta?.last_page) return null;
-    return <div className="master-pagination"><span>{meta.total} records · Page {meta.current_page} of {meta.last_page}</span><div><button disabled={page <= 1} onClick={() => setPage(page - 1)}>‹</button><button disabled={page >= meta.last_page} onClick={() => setPage(page + 1)}>›</button></div></div>;
+    return <div className="master-pagination"><span>{meta.total} records · Page {meta.current_page} of {meta.last_page}</span><div><PaginationButton action="previous" disabled={page <= 1} onClick={() => setPage(page - 1)} /><PaginationButton action="next" disabled={page >= meta.last_page} onClick={() => setPage(page + 1)} /></div></div>;
 }
 
 function Field({ children, label: text, wide = false }) {
@@ -378,7 +379,7 @@ function DriverCashHandoverModal({ handovers, loading, canManage, onClose, onRec
                             <td className="numeric"><strong>{money(item.amount)}</strong></td>
                             {canManage && <td className="cash-handover-action table-actions-cell"><button className="button primary" type="button" onClick={() => chooseDriver(item)}>Receive</button></td>}
                         </tr>)}</tbody></table></div>
-                        <div className="cash-handover-pagination"><span>Showing {(activePage - 1) * perPage + 1}–{Math.min(activePage * perPage, filtered.length)} of {filtered.length} drivers</span><div><button type="button" disabled={activePage <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))} aria-label="Previous driver page">‹</button><strong>{activePage} / {lastPage}</strong><button type="button" disabled={activePage >= lastPage} onClick={() => setPage((value) => Math.min(lastPage, value + 1))} aria-label="Next driver page">›</button></div></div>
+                        <div className="cash-handover-pagination"><span>Showing {(activePage - 1) * perPage + 1}–{Math.min(activePage * perPage, filtered.length)} of {filtered.length} drivers</span><div><PaginationButton action="previous" disabled={activePage <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))} /><strong>{activePage} / {lastPage}</strong><PaginationButton action="next" disabled={activePage >= lastPage} onClick={() => setPage((value) => Math.min(lastPage, value + 1))} /></div></div>
                     </>}
                 </> : <div className="cash-handover-form">
                     <section className="cash-handover-driver-summary"><span className="cash-handover-dialog-icon"><Banknote size={18} /></span><div><small>{mt("Driver")}</small><strong>{selected.employee_name}</strong><span>{selected.employee_code}</span></div><strong>{money(selected.amount)}</strong></section>
@@ -681,11 +682,11 @@ export function FinanceReceivablesScreen({ detailId = null, onNavigate, canManag
                 <span>Showing {state.meta.from || 0}&ndash;{state.meta.to || 0} of {state.meta.total} customers</span>
                 <label>Rows per page <select aria-label="Customers per page" value={filters.per_page || 25} onChange={(event) => updateFilter('per_page', Number(event.target.value))}>{[10, 25, 50, 100].map((size) => <option key={size} value={size}>{size}</option>)}</select></label>
                 <div>
-                    <button type="button" aria-label="First page" disabled={state.meta.current_page <= 1} onClick={() => changePage(1)}>&laquo;</button>
-                    <button type="button" aria-label="Previous page" disabled={state.meta.current_page <= 1} onClick={() => changePage(state.meta.current_page - 1)}>&lsaquo;</button>
+                    <PaginationButton action="first" disabled={state.meta.current_page <= 1} onClick={() => changePage(1)} />
+                    <PaginationButton action="previous" disabled={state.meta.current_page <= 1} onClick={() => changePage(state.meta.current_page - 1)} />
                     <span aria-live="polite">Page {state.meta.current_page} of {state.meta.last_page}</span>
-                    <button type="button" aria-label="Next page" disabled={state.meta.current_page >= state.meta.last_page} onClick={() => changePage(state.meta.current_page + 1)}>&rsaquo;</button>
-                    <button type="button" aria-label="Last page" disabled={state.meta.current_page >= state.meta.last_page} onClick={() => changePage(state.meta.last_page)}>&raquo;</button>
+                    <PaginationButton action="next" disabled={state.meta.current_page >= state.meta.last_page} onClick={() => changePage(state.meta.current_page + 1)} />
+                    <PaginationButton action="last" disabled={state.meta.current_page >= state.meta.last_page} onClick={() => changePage(state.meta.last_page)} />
                 </div>
             </nav>}
         </section>
@@ -1001,31 +1002,61 @@ export function SupplierLedgerScreen({ canPay = false, canAdjust = false, canVie
         </Modal>}
     </section>;
 }
-function ProfitTrendChart({ items = [], granularity = 'month' }) {
-    const max = Math.max(1, ...items.flatMap((item) => [Number(item.revenue || 0), Number(item.cost || 0)]));
-
-    return <section className="master-panel profit-chart-panel">
-        <header><div><p className="eyebrow">Performance trend</p><h2>Revenue and operating costs</h2><span>{granularity === 'day' ? 'Daily movement for the selected month' : 'Monthly movement for the selected year'}</span></div><div className="profit-chart-legend"><span><i className="revenue" />Revenue</span><span><i className="cost" />Costs</span></div></header>
-        <div className={`profit-trend-scroll ${granularity}`}>
-            <div className="profit-trend-chart" style={{ '--profit-period-count': items.length }}>
-                {items.map((item) => <article key={item.key} title={`${item.label}: revenue ${money(item.revenue)}, costs ${money(item.cost)}, net ${money(item.net_profit)}`}>
-                    <div className="profit-chart-bars"><i className="revenue" style={{ height: `${Math.max(item.revenue ? 4 : 0, Number(item.revenue || 0) / max * 100)}%` }} /><i className="cost" style={{ height: `${Math.max(item.cost ? 4 : 0, Number(item.cost || 0) / max * 100)}%` }} /></div>
-                    <strong>{item.label}</strong>
-                    <small className={Number(item.net_profit) >= 0 ? 'positive' : 'negative'}>{Number(item.net_profit) >= 0 ? '+' : ''}{new Intl.NumberFormat(currentLocale(), { notation: 'compact', maximumFractionDigits: 1 }).format(Number(item.net_profit || 0))}</small>
-                </article>)}
-            </div>
-        </div>
-    </section>;
+function profitAmount(amount) {
+    return amount == null ? 'Unavailable' : money(amount);
 }
 
-function ProfitCostChart({ items = [], total = 0 }) {
-    const max = Math.max(1, ...items.map((item) => Number(item.amount || 0)));
+function ProfitExpenseCategories() {
+    const [range, setRange] = useState(() => {
+        const dateTo = today();
+        return { date_from: `${dateTo.slice(0, 7)}-01`, date_to: dateTo };
+    });
+    const [appliedRange, setAppliedRange] = useState(range);
+    const [result, setResult] = useState({ loading: true, items: [], error: '' });
 
-    return <section className="master-panel profit-cost-panel">
-        <header><div><p className="eyebrow">Cost structure</p><h2>Operating cost breakdown</h2><span>Share of approved operating costs</span></div></header>
-        <div className="profit-cost-bars">
-            {items.length ? items.map((item) => <article key={item.key}><div><strong>{item.label}</strong><span>{total > 0 ? `${(Number(item.amount || 0) / total * 100).toFixed(1)}%` : '0%'}</span></div><i><b style={{ width: `${Number(item.amount || 0) / max * 100}%` }} /></i><small>{money(item.amount)}</small></article>) : <p className="phase10-empty">No approved costs for this period.</p>}
-        </div>
+    useEffect(() => {
+        const request = new AbortController();
+        window.axios.get(`${base()}/profit-loss`, {
+            params: { ...appliedRange, granularity: 'month' },
+            signal: request.signal,
+        }).then(({ data }) => {
+            if (!request.signal.aborted) {
+                setResult({ loading: false, items: data.data.cost_categories || [], error: '' });
+            }
+        }).catch((error) => {
+            if (!request.signal.aborted) {
+                setResult({ loading: false, items: [], error: message(error) });
+            }
+        });
+        return () => request.abort();
+    }, [appliedRange]);
+
+    const apply = (event) => {
+        event.preventDefault();
+        setResult({ loading: true, items: [], error: '' });
+        setAppliedRange({ ...range });
+    };
+
+    return <section className="master-panel profit-category-detail" aria-labelledby="profit-expenses-heading">
+        <header>
+            <div>
+                <h2 id="profit-expenses-heading">Expense categories</h2>
+                <span>Approved costs grouped by source and category</span>
+            </div>
+        </header>
+        <FilterToolbar as="form" className="master-toolbar profit-period-filter" aria-label="Expense category date range" onSubmit={apply}>
+            <Field label="From">
+                <input required type="date" value={range.date_from} max={range.date_to || undefined} onChange={(event) => setRange((current) => ({ ...current, date_from: event.target.value }))} />
+            </Field>
+            <Field label="To">
+                <input required type="date" value={range.date_to} min={range.date_from || undefined} onChange={(event) => setRange((current) => ({ ...current, date_to: event.target.value }))} />
+            </Field>
+            <button className="button primary" type="submit" disabled={result.loading}>Apply</button>
+        </FilterToolbar>
+        {result.loading ? <State loading text="Loading expense categories" /> : result.error ? <State text={result.error} /> :
+            <div className="profit-category-results">
+                {result.items.map((item) => <article key={item.label}><span>{item.label}</span><strong>{money(item.amount)}</strong></article>)}
+            </div>}
     </section>;
 }
 
@@ -1034,7 +1065,7 @@ export function ProfitLossScreen() {
     const currentYear = String(now.getFullYear());
     const currentMonth = String(now.getMonth() + 1).padStart(2, '0');
     const [filters, setFilters] = usePageState('phaseSeven:filters:12', { view: 'yearly', year: currentYear, month: currentMonth });
-    const [state, setState] = useState({ loading: true, trend: [], expense_breakdown: [], cost_categories: [], analysis: {}, error: '' });
+    const [state, setState] = useState({ loading: true, trend: [], error: '' });
     const yearOptions = Array.from({ length: Math.max(1, Number(currentYear) - 2019) }, (_, index) => String(Number(currentYear) - index));
     const monthOptions = [
         ['01', 'January'], ['02', 'February'], ['03', 'March'], ['04', 'April'], ['05', 'May'], ['06', 'June'],
@@ -1057,17 +1088,29 @@ export function ProfitLossScreen() {
         setState((current) => ({ ...current, loading: true, error: '' }));
         window.axios.get(`${base()}/profit-loss`, { params: reportParams() })
             .then(({ data }) => setState({ loading: false, ...data.data, error: '' }))
-            .catch((error) => setState({ loading: false, trend: [], expense_breakdown: [], cost_categories: [], analysis: {}, error: message(error) }));
+            .catch((error) => setState({ loading: false, trend: [], error: message(error) }));
     };
 
     useEffect(() => { load(); }, []);
 
     const costs = state.costs || {};
-    const analysis = state.analysis || {};
     const trend = state.trend || [];
+    const margin = state.margin_percent == null ? 'N/A' : `${Number(state.margin_percent).toFixed(1)}%`;
+
+    const columns = [
+        ['Net sales', 'revenue'],
+        ['COGS', 'cogs'],
+        ['Payroll', 'payroll'],
+        [mt('Vehicle'), 'vehicle'],
+        ['Outdoor', 'outdoor_employee'],
+        ['Daily', 'daily_expense'],
+        ['Total cost', 'cost'],
+        ['Net profit', 'net_profit'],
+    ];
+    const totals = { ...costs, cost: costs.total, revenue: state.revenue, net_profit: state.net_profit };
 
     return <section className="page finance-page profit-loss-report">
-        <Heading title="Profit & loss" hint="Monthly and yearly operating performance with revenue, cost, margin, and detailed trends." />
+        <Heading title="Profit & loss" hint="Net sales, product costs, and operating expenses by period." />
         <FilterToolbar as="form" className="master-toolbar profit-period-filter" aria-label="Profit and loss filters" onSubmit={(event) => { event.preventDefault(); load(); }}>
             <Field label={<span>Period</span>}><select value={filters.view} onChange={(event) => setFilters((value) => ({ ...value, view: event.target.value }))}><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select></Field>
             <Field label={<span>Year</span>}><select value={filters.year} onChange={(event) => setFilters((value) => ({ ...value, year: event.target.value, month: event.target.value === currentYear && Number(value.month) > Number(currentMonth) ? currentMonth : value.month }))}>{yearOptions.map((year) => <option value={year} key={year}>{year}</option>)}</select></Field>
@@ -1077,23 +1120,51 @@ export function ProfitLossScreen() {
 
         {state.loading ? <State loading text="Calculating profit and loss" /> : state.error ? <State text={state.error} /> : <>
             <div className="metrics finance-metrics profit-kpis">
-                <Metric icon={TrendingUp} label="Revenue" value={money(state.revenue)} hint="Issued invoice value" />
-                <Metric icon={ArrowUpRight} label="Operating costs" value={money(costs.total)} hint="Approved costs" />
-                <Metric icon={CircleDollarSign} label="Net profit" value={money(state.net_profit)} hint={state.net_profit >= 0 ? 'Profitable period' : 'Loss for period'} />
-                <Metric icon={BadgeCheck} label="Operating margin" value={`${Number(state.margin_percent || 0).toFixed(1)}%`} hint={`${analysis.profitable_periods || 0} profitable · ${analysis.loss_periods || 0} loss periods`} />
+                <Metric icon={TrendingUp} label="Net sales" value={money(state.revenue)} hint="Issued invoices less recorded returns" />
+                <Metric icon={ArrowUpRight} label="Total cost" value={profitAmount(costs.total)} hint="Cost of goods sold plus recorded operating costs" />
+                <Metric icon={CircleDollarSign} label="Net profit" value={profitAmount(state.net_profit)} hint="Net sales less total cost" />
+                <Metric icon={BadgeCheck} label="Net profit margin" value={margin} hint="Shown when net invoice revenue is positive" />
             </div>
 
-            <ProfitTrendChart items={trend} granularity={state.period?.granularity} />
+            {state.uncosted_records > 0 && <p className="muted" role="status">Net profit is unavailable for periods with missing or unmatched historical product costs.</p>}
 
-            <div className="profit-report-grid">
-                <ProfitCostChart items={state.expense_breakdown || []} total={costs.total} />
-                <section className="master-panel profit-loss-statement"><header><div><p className="eyebrow">Operating statement</p><h2>{state.period.date_from} to {state.period.date_to}</h2></div><span className={`status ${state.net_profit >= 0 ? 'success' : 'danger'}`}>{state.net_profit >= 0 ? 'Profit' : 'Loss'}</span></header><div className="profit-row revenue"><span>Invoice revenue</span><strong>{money(state.revenue)}</strong></div><p className="profit-section-label">Operating costs</p><div className="profit-row"><span>Payroll</span><strong>{money(costs.payroll)}</strong></div><div className="profit-row"><span>Vehicle costs</span><strong>{money(costs.vehicle)}</strong></div><div className="profit-row"><span>Outdoor employee expenses</span><strong>{money(costs.outdoor_employee)}</strong></div><div className="profit-row"><span>Daily expenses</span><strong>{money(costs.daily_expense)}</strong></div><div className="profit-row total"><span>Total operating costs</span><strong>{money(costs.total)}</strong></div><div className="profit-row net"><span>Net profit / loss</span><strong>{money(state.net_profit)}</strong></div></section>
-            </div>
+            <section className="master-panel profit-period-detail">
+                <header>
+                    <div>
+                        <h2 id="profit-breakdown-heading">{state.period.granularity === 'day' ? 'Daily breakdown' : 'Monthly breakdown'}</h2>
+                        <span>Total cost includes cost of goods sold (COGS) and recorded operating costs.</span>
+                    </div>
+                </header>
+                <div className="master-table-wrap" role="region" aria-labelledby="profit-breakdown-heading" tabIndex={0}>
+                    <table className="master-table profit-detail-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">{state.period.granularity === 'day' ? 'Day' : 'Month'}</th>
+                                {columns.map(([label, field]) => <th key={field} scope="col" className="numeric">{label}</th>)}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {trend.map((item) => <tr key={item.key}>
+                                <th scope="row">{item.label}<span className="muted"> {item.key}</span></th>
+                                {columns.map(([, field]) => <td key={field} className="numeric">
+                                    {field === 'net_profit' ? <strong>{profitAmount(item[field])}</strong> : profitAmount(item[field])}
+                                </td>)}
+                            </tr>)}
+                        </tbody>
+                        <tfoot>
+                            <tr>
+                                <th scope="row">{mt('Total')}</th>
+                                {columns.map(([, field]) => <td key={field} className="numeric">
+                                    <strong>{profitAmount(totals[field])}</strong>
+                                </td>)}
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            </section>
 
-            <section className="master-panel profit-period-detail"><header><div><p className="eyebrow">Detailed report</p><h2>{filters.view === 'monthly' ? 'Daily profit and loss' : 'Monthly profit and loss'}</h2><span>Revenue and each operating cost source by period</span></div><strong>{trend.length} periods</strong></header><div className="master-table-wrap"><table className="master-table profit-detail-table"><thead><tr><th>Period</th><th className="numeric">Revenue</th><th className="numeric">Payroll</th><th className="numeric">{mt("Vehicle")}</th><th className="numeric">Outdoor</th><th className="numeric">Daily</th><th className="numeric">Total cost</th><th className="numeric">Net profit</th></tr></thead><tbody>{trend.map((item) => <tr key={item.key}><td><strong>{item.label}</strong><span className="muted">{item.key}</span></td><td className="numeric">{money(item.revenue)}</td><td className="numeric">{money(item.payroll)}</td><td className="numeric">{money(item.vehicle)}</td><td className="numeric">{money(item.outdoor_employee)}</td><td className="numeric">{money(item.daily_expense)}</td><td className="numeric">{money(item.cost)}</td><td className={`numeric ${Number(item.net_profit) >= 0 ? 'positive' : 'negative'}`}><strong>{money(item.net_profit)}</strong></td></tr>)}</tbody><tfoot><tr><th>{mt("Total")}</th><th className="numeric">{money(state.revenue)}</th><th className="numeric">{money(costs.payroll)}</th><th className="numeric">{money(costs.vehicle)}</th><th className="numeric">{money(costs.outdoor_employee)}</th><th className="numeric">{money(costs.daily_expense)}</th><th className="numeric">{money(costs.total)}</th><th className={`numeric ${Number(state.net_profit) >= 0 ? 'positive' : 'negative'}`}>{money(state.net_profit)}</th></tr></tfoot></table></div></section>
-
-            <section className="master-panel profit-category-detail"><header><div><p className="eyebrow">Cost detail</p><h2>Expense categories</h2><span>Approved costs grouped by source and category</span></div></header><div>{(state.cost_categories || []).map((item) => <article key={item.label}><span>{item.label}</span><strong>{money(item.amount)}</strong></article>)}</div></section>
         </>}
+        <ProfitExpenseCategories />
     </section>;
 }
 

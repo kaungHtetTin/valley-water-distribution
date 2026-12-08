@@ -3669,18 +3669,101 @@ label input {
     align-items: end;
 }
 
-.phase10-kpi-tabs {
-    min-height: 48px;
-    overflow-x: auto;
+.phase10-kpi-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+    padding: 6px 12px;
     border: 1px solid var(--color-border);
     border-radius: var(--admin-panel-radius);
     background: var(--color-surface);
     box-shadow: var(--shadow);
 }
 
+.phase10-kpi-controls .phase10-kpi-tabs {
+    flex: 1 1 480px;
+    min-width: 0;
+    min-height: 42px;
+    overflow-x: auto;
+}
+
 .phase10-kpi-tabs button {
     justify-content: center;
-    min-width: 128px;
+    min-width: 110px;
+}
+
+.phase10-kpi-month {
+    display: flex;
+    flex: 0 1 auto;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    margin-inline-start: auto;
+    color: var(--color-muted);
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.phase10-kpi-month select {
+    min-width: 0;
+    min-height: var(--admin-control-height);
+    max-width: 100%;
+    padding-inline: 8px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+    color: var(--color-text);
+    font: inherit;
+}
+
+@media (max-width: 640px) {
+    .phase10-kpi-controls .phase10-kpi-tabs {
+        flex-basis: 100%;
+    }
+
+    .phase10-kpi-month {
+        width: 100%;
+        margin-inline-start: 0;
+    }
+
+    .phase10-kpi-month select {
+        flex: 1;
+    }
+}
+
+.sales-kpi-table-panel {
+    min-width: 0;
+}
+
+.sales-kpi-table-panel .master-table-wrap {
+    overflow-x: auto;
+}
+
+.master-table.sales-kpi-table {
+    min-width: 850px;
+}
+
+.sales-kpi-table tbody th {
+    position: static;
+    padding: var(--admin-table-cell-y) var(--admin-table-cell-x);
+    border-top: 1px solid var(--color-border);
+    background: transparent;
+    color: inherit;
+    font-size: inherit;
+    text-transform: none;
+}
+
+.sales-kpi-table tbody th a {
+    color: var(--color-primary);
+}
+
+.sales-kpi-table td.numeric {
+    white-space: nowrap;
+}
+
+.sales-kpi-table td .muted {
+    display: block;
 }
 
 .phase10-period {
@@ -5773,23 +5856,6 @@ label input {
     gap: 6px;
 }
 
-.cash-handover-pagination button {
-    display: grid;
-    width: 28px;
-    height: 28px;
-    place-items: center;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-sm);
-    color: var(--color-text);
-    background: var(--color-surface);
-    cursor: pointer;
-}
-
-.cash-handover-pagination button:disabled {
-    opacity: .35;
-    cursor: default;
-}
-
 .cash-handover-pagination strong {
     min-width: 40px;
     color: var(--color-text);
@@ -6216,8 +6282,7 @@ label input {
 }
 
 .finance-supplier-ledger .master-panel-heading,
-.finance-supplier-list .master-panel-heading,
-.profit-loss-statement > header {
+.finance-supplier-list .master-panel-heading {
     display: flex;
     min-height: 54px;
     align-items: center;
@@ -6228,8 +6293,7 @@ label input {
 }
 
 .finance-supplier-ledger h2,
-.finance-supplier-list h2,
-.profit-loss-statement h2 {
+.finance-supplier-list h2 {
     margin: 0;
     font-size: 15px;
 }
@@ -6373,46 +6437,8 @@ label input {
     width: 100% !important;
 }
 
-.profit-loss-statement {
-    width: min(760px, 100%);
-    margin-inline: auto;
-}
-
-.profit-row {
-    display: flex;
-    min-height: 44px;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    padding: 8px 14px;
-    border-bottom: 1px solid var(--color-border);
-}
-
-.profit-row.revenue strong,
 .positive {
     color: var(--color-success);
-}
-
-.profit-row.total {
-    background: var(--color-soft);
-    font-weight: 700;
-}
-
-.profit-row.net {
-    min-height: 58px;
-    color: white;
-    background: var(--color-primary);
-    font-size: 15px;
-    font-weight: 800;
-}
-
-.profit-section-label {
-    margin: 0;
-    padding: 12px 14px 5px;
-    color: var(--color-muted);
-    font-size: 9px;
-    font-weight: 800;
-    text-transform: uppercase;
 }
 
 .profit-period-filter {
@@ -6431,15 +6457,11 @@ label input {
     justify-content: flex-start !important;
 }
 
-.profit-chart-panel,
-.profit-cost-panel,
 .profit-period-detail,
 .profit-category-detail {
     overflow: hidden;
 }
 
-.profit-chart-panel > header,
-.profit-cost-panel > header,
 .profit-period-detail > header,
 .profit-category-detail > header {
     display: flex;
@@ -6451,150 +6473,31 @@ label input {
     border-bottom: 1px solid var(--color-border);
 }
 
-.profit-chart-panel > header h2,
-.profit-cost-panel > header h2,
 .profit-period-detail > header h2,
 .profit-category-detail > header h2 {
     margin: 2px 0 1px;
     font-size: 15px;
 }
 
-.profit-chart-panel > header span,
-.profit-cost-panel > header span,
 .profit-period-detail > header span,
 .profit-category-detail > header span {
     color: var(--color-muted);
     font-size: 10px;
 }
 
-.profit-chart-legend {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-}
-
-.profit-chart-legend span {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    white-space: nowrap;
-}
-
-.profit-chart-legend i {
-    width: 9px;
-    height: 9px;
-    border-radius: 2px;
-}
-
-.profit-chart-legend i.revenue,
-.profit-chart-bars i.revenue { background: var(--color-success); }
-.profit-chart-legend i.cost,
-.profit-chart-bars i.cost { background: var(--color-warning); }
-
-.profit-trend-scroll {
-    width: 100%;
-    overflow-x: auto;
-    padding: 14px 12px 10px;
-}
-
-.profit-trend-chart {
-    display: grid;
-    min-width: 620px;
-    height: 230px;
-    grid-template-columns: repeat(var(--profit-period-count), minmax(38px, 1fr));
-    align-items: end;
-    gap: 6px;
-    border-bottom: 1px solid var(--color-border);
-    background: repeating-linear-gradient(to bottom, transparent 0, transparent 54px, color-mix(in srgb, var(--color-border) 65%, transparent) 55px);
-}
-
-.profit-trend-scroll.day .profit-trend-chart {
-    min-width: calc(var(--profit-period-count) * 46px);
-}
-
-.profit-trend-chart article {
-    display: grid;
-    height: 230px;
-    grid-template-rows: minmax(0, 1fr) 18px 18px;
-    align-items: end;
-    gap: 2px;
-    text-align: center;
-}
-
-.profit-chart-bars {
-    display: flex;
-    height: 100%;
-    align-items: end;
-    justify-content: center;
-    gap: 3px;
-}
-
-.profit-chart-bars i {
-    display: block;
-    width: min(12px, 38%);
-    min-height: 0;
-    border-radius: 3px 3px 0 0;
-    transition: height .2s ease;
-}
-
-.profit-trend-chart article > strong {
-    overflow: hidden;
-    font-size: 9px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.profit-trend-chart article > small {
-    overflow: hidden;
-    font-size: 8px;
-    font-weight: 750;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
 .negative { color: var(--color-danger); }
 
-.profit-report-grid {
-    display: grid;
-    grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
-    align-items: start;
-    gap: var(--admin-section-gap);
+.profit-period-detail {
+    min-width: 0;
 }
 
-.profit-report-grid .profit-loss-statement {
-    width: 100%;
-    margin: 0;
+.profit-period-detail > .master-table-wrap {
+    max-width: 100%;
+    overflow-x: auto;
 }
-
-.profit-cost-bars {
-    display: grid;
-    gap: 12px;
-    padding: 13px;
-}
-
-.profit-cost-bars article {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 5px 10px;
-}
-
-.profit-cost-bars article > div {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    grid-column: 1 / -1;
-}
-
-.profit-cost-bars article strong { font-size: 11px; }
-.profit-cost-bars article span,
-.profit-cost-bars article small { color: var(--color-muted); font-size: 9px; font-variant-numeric: tabular-nums; }
-.profit-cost-bars article > i { height: 7px; overflow: hidden; border-radius: 99px; background: var(--color-soft); }
-.profit-cost-bars article > i > b { display: block; height: 100%; border-radius: inherit; background: var(--color-primary); }
-.profit-cost-bars article > small { min-width: 100px; text-align: right; }
 
 .master-table.profit-detail-table {
-    min-width: 1040px;
+    min-width: 880px;
 }
 
 .profit-detail-table th:not(:first-child),
@@ -6605,13 +6508,13 @@ label input {
     font-variant-numeric: tabular-nums;
 }
 
-.profit-detail-table tfoot th {
+.profit-detail-table tfoot :is(th, td) {
     padding: 10px var(--admin-table-cell-x);
     border-top: 2px solid var(--color-border);
     background: var(--color-soft);
 }
 
-.profit-category-detail > div {
+.profit-category-results {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
 }
@@ -6641,15 +6544,10 @@ label input {
     font-variant-numeric: tabular-nums;
 }
 
-@media (max-width: 1050px) {
-    .profit-report-grid { grid-template-columns: 1fr; }
-}
-
 @media (max-width: 760px) {
     .profit-period-filter { align-items: stretch; flex-direction: column; }
     .profit-period-filter .master-field { min-width: 0; }
-    .profit-category-detail > div { grid-template-columns: 1fr; }
-    .profit-chart-panel > header { align-items: flex-start; flex-direction: column; }
+    .profit-category-results { grid-template-columns: 1fr; }
 }
 
 .mobile-finance {
@@ -7950,8 +7848,9 @@ label input {
     white-space: normal;
 }
 
-.invoice-table {
-    width: max(100%, 1173px);
+.master-table.invoice-table {
+    --invoice-actions-width: 0px;
+    width: 100%;
     min-width: 1173px;
     table-layout: fixed;
 }
@@ -7964,12 +7863,9 @@ label input {
 
 .invoice-table th:nth-child(1), .invoice-table td:nth-child(1) { width: 205px; }
 .invoice-table th:nth-child(2), .invoice-table td:nth-child(2) { width: 190px; }
-.invoice-table th:nth-child(3), .invoice-table td:nth-child(3) { width: 250px; }
 .invoice-table th:nth-child(4), .invoice-table td:nth-child(4) { width: 108px; }
 .invoice-table th:nth-child(5), .invoice-table td:nth-child(5) { width: 108px; }
 .invoice-table th:nth-child(6), .invoice-table td:nth-child(6) { width: 116px; }
-.invoice-table th:nth-child(7), .invoice-table td:nth-child(7) { width: 92px; }
-.invoice-table th:nth-child(8), .invoice-table td:nth-child(8) { width: 104px; }
 
 .invoice-table td:nth-child(1),
 .invoice-table td:nth-child(2),
@@ -7983,28 +7879,6 @@ label input {
 
 .invoice-table td:nth-child(3) .muted {
     line-height: 1.35;
-}
-
-.invoice-table .invoice-actions-cell,
-.invoice-table .invoice-actions-header {
-    position: sticky;
-    right: 0;
-    z-index: 2;
-    padding-inline: 6px;
-    background: var(--color-surface);
-    border-left: 1px solid var(--color-border);
-    box-shadow: none;
-}
-
-.invoice-table .invoice-actions-header {
-    z-index: 3;
-    background: var(--color-soft);
-}
-
-.invoice-table .invoice-actions-cell .row-actions {
-    width: auto;
-    min-width: 0;
-    justify-content: center;
 }
 
 .order-workspace .master-table-wrap {
@@ -8524,8 +8398,6 @@ label input {
 
 .adjustment-table td:last-child,
 .adjustment-table th:last-child,
-.invoice-table td:last-child,
-.invoice-table th:last-child,
 .order-table td:last-child,
 .order-table th:last-child {
     position: sticky;
@@ -8555,7 +8427,6 @@ label input {
 }
 
 .adjustment-table th:last-child,
-.invoice-table th:last-child,
 .order-table th:last-child {
     background: var(--color-soft);
 }
@@ -9936,6 +9807,25 @@ label input {
 .invoice-total-card .status,
 .order-total-card .status {
     display: inline-flex;
+}
+
+.master-dialog.invoice-detail-dialog {
+    width: min(820px, 100%);
+}
+
+.invoice-detail-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    padding: 12px;
+}
+
+.invoice-detail-body .master-table-wrap {
+    overflow-x: auto;
+}
+
+.invoice-detail-dialog > footer {
+    flex-wrap: wrap;
 }
 
 .invoice-item-table,
@@ -13011,8 +12901,7 @@ body.printing-preview-open {
     min-width: 104px;
 }
 
-.row-actions button,
-.master-pagination button {
+.row-actions button {
     display: grid;
     width: 28px;
     min-width: 28px;
@@ -13034,8 +12923,7 @@ body.printing-preview-open {
     height: 15px;
 }
 
-.row-actions button:hover,
-.master-pagination button:hover:not(:disabled) {
+.row-actions button:hover {
     color: var(--color-primary);
     border-color: var(--color-border);
     background: var(--color-primary-soft);
@@ -13051,8 +12939,6 @@ body.printing-preview-open {
 .master-table > tbody > tr > .table-actions-cell,
 .master-table > thead > tr > .order-actions-header,
 .master-table > tbody > tr > .order-actions-cell,
-.master-table > thead > tr > .invoice-actions-header,
-.master-table > tbody > tr > .invoice-actions-cell,
 .master-table > thead > tr > .closing-count-actions-header,
 .master-table > tbody > tr > .closing-count-actions,
 .master-table:has(.stock-entry-actions) > thead > tr > th:last-child,
@@ -13070,7 +12956,6 @@ body.printing-preview-open {
 
 .master-table > thead > tr > .table-actions-header,
 .master-table > thead > tr > .order-actions-header,
-.master-table > thead > tr > .invoice-actions-header,
 .master-table > thead > tr > .closing-count-actions-header,
 .master-table:has(.stock-entry-actions) > thead > tr > th:last-child {
     position: sticky;
@@ -13082,7 +12967,6 @@ body.printing-preview-open {
 
 .master-table > tbody > tr > .table-actions-cell,
 .master-table > tbody > tr > .order-actions-cell,
-.master-table > tbody > tr > .invoice-actions-cell,
 .master-table > tbody > tr > .closing-count-actions,
 .master-table > tbody > tr > .stock-entry-actions {
     position: static;
@@ -13115,15 +12999,14 @@ body.printing-preview-open {
 
 .master-table .table-actions-cell > .row-actions,
 .master-table .order-actions-cell > .row-actions,
-.master-table .invoice-actions-cell > .row-actions,
 .master-table .closing-count-actions > .row-actions {
     min-width: 0;
     padding: 0;
 }
 
 /* Remove the complete action column when the current table has no real action control. */
-.master-table:not(:has(> tbody > tr > :is(.table-actions-cell, .order-actions-cell, .invoice-actions-cell, .closing-count-actions) :is(button, a, [role='button'])))
-    :is(.table-actions-header, .order-actions-header, .invoice-actions-header, .closing-count-actions-header, .table-actions-cell, .order-actions-cell, .invoice-actions-cell, .closing-count-actions) {
+.master-table:not(:has(> tbody > tr > :is(.table-actions-cell, .order-actions-cell, .closing-count-actions) :is(button, a, [role='button'])))
+    :is(.table-actions-header, .order-actions-header, .closing-count-actions-header, .table-actions-cell, .order-actions-cell, .closing-count-actions) {
     display: none;
 }
 
@@ -13328,6 +13211,41 @@ body.printing-preview-open {
     justify-content: center;
 }
 
+.master-table.invoice-table.has-actions {
+    --invoice-actions-width: 104px;
+}
+
+.master-table.invoice-table > :is(thead, tbody) > tr > :is(.invoice-status-column, .table-actions-header, .table-actions-cell) {
+    position: sticky;
+    z-index: 2;
+    background: var(--color-surface);
+}
+
+.master-table.invoice-table > thead > tr > :is(.invoice-status-column, .table-actions-header) {
+    z-index: 3;
+    background: var(--color-soft);
+}
+
+.master-table.invoice-table > tbody > tr:hover > :is(.invoice-status-column, .table-actions-cell) {
+    background: color-mix(in srgb, var(--color-primary) 4%, var(--color-surface));
+}
+
+.master-table.invoice-table > :is(thead, tbody) > tr > .invoice-status-column {
+    right: var(--invoice-actions-width);
+    width: 144px;
+    white-space: nowrap;
+    box-shadow: inset 1px 0 var(--color-border);
+}
+
+.master-table.invoice-table > :is(thead, tbody) > tr > :is(.table-actions-header, .table-actions-cell) {
+    right: 0;
+    width: var(--invoice-actions-width);
+}
+
+.master-table.invoice-table .table-actions-cell > .row-actions {
+    justify-content: center;
+}
+
 /* A table cell must keep table-cell layout; action flex belongs in its inner wrapper. */
 .master-table td.row-actions {
     display: table-cell;
@@ -13346,6 +13264,45 @@ body.printing-preview-open {
     outline-offset: 1px;
 }
 
+.pagination-button {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-inline-size: 40px;
+    min-block-size: 40px;
+    margin: 0;
+    padding: 0 10px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+    color: var(--color-text);
+    box-shadow: none;
+    font: inherit;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.pagination-button:hover:not(:disabled),
+.pagination-button:focus-visible {
+    border-color: var(--color-primary);
+    background: var(--color-primary-soft);
+    color: var(--color-primary);
+}
+
+.pagination-button:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+}
+
+.pagination-button:disabled {
+    opacity: .45;
+    cursor: default;
+}
+
 .master-pagination {
     justify-content: space-between;
     min-height: 40px;
@@ -13357,6 +13314,7 @@ body.printing-preview-open {
 
 .master-pagination > div {
     display: flex;
+    flex-wrap: wrap;
     gap: 3px;
 }
 
@@ -15648,8 +15606,7 @@ body.printing-preview-open {
         width: 100%;
     }
 
-    .row-actions button,
-    .master-pagination button {
+    .row-actions button {
         width: 40px;
         height: 40px;
     }
