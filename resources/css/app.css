@@ -7818,6 +7818,30 @@ label input {
     color: var(--color-muted);
 }
 
+.warehouse-stock-counts {
+    display: grid;
+    gap: 3px;
+    margin: 0;
+}
+
+.warehouse-stock-counts > div {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+}
+
+.warehouse-stock-counts dt {
+    color: var(--color-muted);
+    font-size: 11px;
+    text-align: start;
+}
+
+.warehouse-stock-counts dd {
+    margin: 0;
+    white-space: nowrap;
+}
+
 .stock-balance-matrix .stock-balance-total {
     background: color-mix(in srgb, var(--color-primary) 5%, var(--color-surface));
 }

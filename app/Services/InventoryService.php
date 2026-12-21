@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\StockBalance;
 use App\Models\StockMovement;
+use App\Support\StockReservation;
 use Carbon\Carbon;
 
 class InventoryService
@@ -24,6 +25,13 @@ class InventoryService
 
         if ($signedQuantity < 0) {
             abort_if($oldQuantity < abs($signedQuantity), 409, 'Insufficient stock balance.');
+            $this->assertUnreservedStock(
+                $balance,
+                abs($signedQuantity),
+                $data['movement_type'] === 'delivery_issue' && ($data['reference_type'] ?? null) === 'delivery'
+                    ? [(int) $data['reference_id']]
+                    : [],
+            );
             $unitCost = $requestedCost > 0 ? $requestedCost : $oldAverageCost;
             $newQuantity = $oldQuantity + $signedQuantity;
             $newAverageCost = $oldAverageCost;
@@ -67,6 +75,16 @@ class InventoryService
         ]);
 
         return [$movement, $balance->refresh()];
+    }
+
+    public function assertUnreservedStock(StockBalance $balance, float $quantity, array $excludedDeliveryIds = []): void
+    {
+        $reserved = StockReservation::lockedQuantity($balance->warehouse_id, $balance->product_id, $excludedDeliveryIds);
+        abort_if(
+            round((float) $balance->quantity - $reserved - $quantity, 2) < 0,
+            409,
+            'Insufficient available stock for product '.$balance->product_id.' in warehouse '.$balance->warehouse_id.'. Some stock may be reserved for other deliveries.'
+        );
     }
 
     public function balanceFor(int $warehouseId, int $productId): StockBalance

@@ -13,6 +13,8 @@ const copy = {
     en: {
         actions: 'Actions',
         allProducts: 'All products',
+        availableStock: 'Available',
+        reservedStock: 'Reserved',
         allWarehouses: 'All warehouses',
         balanceHint: 'Live stock by warehouse and product, maintained from the movement ledger.',
         balances: 'Stock balances',
@@ -160,7 +162,7 @@ const copy = {
         recordReceive: 'Record receipt',
         optional: 'Optional',
     },
-    my: {},
+    my: { availableStock: 'ရနိုင်သော', reservedStock: 'ကြိုတင်ထားသော' },
 };
 
 const blankForm = { movement_type: 'receive', supplier_id: '', warehouse_id: '', product_id: '', movement_date: businessToday(), quantity: 1, unit_cost: '', settlement_method: 'credit', payment_terms_days: 30, due_date: '', reference_code: '', notes: '', items: [] };
@@ -1153,6 +1155,14 @@ function ClosingStockDetailPage({ id, locale, onBack }) {
     );
 }
 
+function WarehouseStockCounts({ locale, available_quantity = 0, reserved_quantity = 0, total_quantity = 0 }) {
+    return <dl className="warehouse-stock-counts">
+        <div><dt>{t(locale, 'availableStock')}</dt><dd>{number(available_quantity)}</dd></div>
+        <div><dt>{t(locale, 'reservedStock')}</dt><dd>{number(reserved_quantity)}</dd></div>
+        <div><dt>{t(locale, 'total')}</dt><dd><strong>{number(total_quantity)}</strong></dd></div>
+    </dl>;
+}
+
 export function StockOverviewScreen({ view = 'balance', locale, onNavigate }) {
     const showingValue = view === 'value';
     const [meta, setMeta] = useState({ loading: true, warehouses: [], products: [], error: '' });
@@ -1242,8 +1252,29 @@ export function StockOverviewScreen({ view = 'balance', locale, onNavigate }) {
                             <table className={`master-table stock-balance-matrix ${showingValue ? 'stock-value-matrix' : ''}`} style={{ minWidth: `${Math.max(680, 320 + ((state.warehouses.length + 1) * (showingValue ? 160 : 150)))}px` }}>
                                 <colgroup><col style={{ width: '32%' }} />{state.warehouses.map((warehouse) => <col key={warehouse.id} style={{ width: `${68 / (state.warehouses.length + 1)}%` }} />)}<col style={{ width: `${68 / (state.warehouses.length + 1)}%` }} /></colgroup>
                                 <thead><tr><th>{t(locale, 'product')}</th>{state.warehouses.map((warehouse) => <th className="numeric" key={warehouse.id}><strong>{warehouse.code}</strong><span className="muted">{warehouse.name}</span>{showingValue && <small>MMK</small>}</th>)}<th className="numeric"><strong>{t(locale, 'total')}</strong>{showingValue && <small>MMK</small>}</th></tr></thead>
-                                <tbody>{state.items.map((product) => <tr key={product.product_id}><td><strong>{product.product_name}</strong><span className="muted">{product.product_sku}{' \u00b7 '}{product.unit}</span></td>{state.warehouses.map((warehouse) => { const measure = Number((showingValue ? product.values : product.quantities)?.[warehouse.id] || 0); return <td className={`numeric ${measure === 0 ? 'stock-balance-zero' : ''}`} key={warehouse.id}>{number(measure)}</td>; })}<td className="numeric stock-balance-total"><strong>{number(showingValue ? product.stock_value : product.quantity)}</strong></td></tr>)}</tbody>
-                                <tfoot><tr><th>{showingValue ? 'Total value' : 'Total'}</th>{state.warehouses.map((warehouse) => <td className="numeric" key={warehouse.id}><strong>{number(showingValue ? warehouse.stock_value : warehouse.total_quantity)}</strong></td>)}<td className="numeric stock-balance-total"><strong>{number(showingValue ? totalValue : state.summary.total_quantity)}</strong></td></tr></tfoot>
+                                <tbody>
+                                    {state.items.map((product) => <tr key={product.product_id}>
+                                        <td><strong>{product.product_name}</strong><span className="muted">{product.product_sku} · {product.unit}</span></td>
+                                        {state.warehouses.map((warehouse) => <td className="numeric" key={warehouse.id}>
+                                            {showingValue ? number(product.values?.[warehouse.id] || 0) : <WarehouseStockCounts locale={locale} {...product.stock_by_warehouse?.[warehouse.id]} />}
+                                        </td>)}
+                                        <td className="numeric stock-balance-total">
+                                            {showingValue ? <strong>{number(product.stock_value)}</strong> :
+                                                <WarehouseStockCounts locale={locale} available_quantity={product.available_quantity} reserved_quantity={product.reserved_quantity} total_quantity={product.quantity} />}
+                                        </td>
+                                    </tr>)}
+                                </tbody>
+                                <tfoot>
+                                    <tr>
+                                        <th scope="row">{showingValue ? 'Total value' : 'Total'}</th>
+                                        {state.warehouses.map((warehouse) => <td className="numeric" key={warehouse.id}>
+                                            {showingValue ? <strong>{number(warehouse.stock_value)}</strong> : <WarehouseStockCounts locale={locale} {...warehouse} />}
+                                        </td>)}
+                                        <td className="numeric stock-balance-total">
+                                            {showingValue ? <strong>{number(totalValue)}</strong> : <WarehouseStockCounts locale={locale} {...state.summary} />}
+                                        </td>
+                                    </tr>
+                                </tfoot>
                             </table>
                         </div>
                         <Pagination meta={state.pageMeta} page={page} setPage={setPage} />

@@ -47,7 +47,7 @@ class PhaseSixDeliveryTest extends TestCase
             ->assertJsonPath('data.statuses.0', 'planned')
             ->assertJsonPath('data.statuses.7', 'cancelled');
 
-        $created = $this->postJson('/api/deliveries', [
+        $assignment = [
             'invoice_ids' => [$invoiceId, $secondInvoiceId],
             'warehouse_id' => DB::table('warehouses')->where('code', 'WH-TGI')->value('id'),
             'route_id' => DB::table('routes')->where('code', 'TGI-N')->value('id'),
@@ -56,7 +56,15 @@ class PhaseSixDeliveryTest extends TestCase
             'planned_date' => '2026-08-20',
             'delivery_address' => 'Demo Shop, North Route',
             'notes' => 'Feature delivery assignment',
-        ])->assertCreated()
+        ];
+        $balance = DB::table('stock_balances')->where('warehouse_id', $assignment['warehouse_id'])
+            ->where('product_id', DB::table('products')->where('sku', 'VAL-5G')->value('id'));
+        $onHand = $balance->value('quantity');
+        $balance->update(['quantity' => 33]);
+        $this->postJson('/api/deliveries', $assignment)->assertStatus(409);
+        $balance->update(['quantity' => $onHand]);
+
+        $created = $this->postJson('/api/deliveries', $assignment)->assertCreated()
             ->assertJsonPath('data.delivery.invoice_code', 'INV-202608-0001')
             ->assertJsonPath('data.delivery.status', 'assigned')
             ->assertJsonPath('data.delivery.total_quantity', 12)
@@ -180,10 +188,17 @@ class PhaseSixDeliveryTest extends TestCase
             ->assertJsonPath('data.delivery.planned_date', '2026-08-25')
             ->assertJsonPath('data.delivery.warehouse_id', $warehouseId);
 
+        $productId = DB::table('delivery_items')->where('delivery_id', $delivery->id)->value('product_id');
+        $originalOverview = "/api/stock/balances?warehouse_id={$delivery->warehouse_id}&product_id={$productId}";
+        $newOverview = "/api/stock/balances?warehouse_id={$warehouseId}&product_id={$productId}";
+        $this->getJson($originalOverview)->assertOk()->assertJsonPath('data.summary.reserved_quantity', 0);
+        $this->getJson($newOverview)->assertOk()->assertJsonPath('data.summary.reserved_quantity', 18);
+
         $this->postJson("/api/deliveries/{$delivery->id}/cancel")
             ->assertOk()
             ->assertJsonPath('data.delivery.status', 'cancelled');
 
+        $this->getJson($newOverview)->assertOk()->assertJsonPath('data.summary.reserved_quantity', 0);
         $this->assertDatabaseHas('deliveries', ['id' => $delivery->id, 'status' => 'cancelled']);
         $this->assertDatabaseHas('orders', ['id' => $delivery->order_id, 'status' => 'invoiced']);
         $this->getJson('/api/deliveries/meta')
@@ -312,6 +327,24 @@ class PhaseSixDeliveryTest extends TestCase
         $startingBalance = (float) DB::table('stock_balances')
             ->where('warehouse_id', $warehouseId)->where('product_id', $productId)->value('quantity');
 
+        $owner = User::where('email', 'owner@valley.test')->firstOrFail();
+        $driver = User::where('email', 'driver@valley.test')->firstOrFail();
+        $overview = "/api/stock/balances?warehouse_id={$warehouseId}&product_id={$productId}";
+        $path = "data.items.0.stock_by_warehouse.{$warehouseId}";
+        $this->actingAs($owner)->getJson($overview)->assertOk()
+            ->assertJsonPath("{$path}.available_quantity", (int) $startingBalance - 18)
+            ->assertJsonPath("{$path}.reserved_quantity", 18)
+            ->assertJsonPath("{$path}.total_quantity", (int) $startingBalance)
+            ->assertJsonPath('data.warehouses.0.reserved_quantity', 18);
+        $this->postJson('/api/stock/movements', [
+            'movement_type' => 'issue',
+            'warehouse_id' => $warehouseId,
+            'product_id' => $productId,
+            'quantity' => $startingBalance - 17,
+            'movement_date' => '2026-08-20',
+        ])->assertStatus(409);
+        $this->actingAs($driver);
+
         $this->postJson("/api/mobile/deliveries/{$deliveryId}/confirm-loading", [
             'items' => [['id' => $itemId, 'loaded_quantity' => 18]],
         ])->assertOk();
@@ -321,6 +354,12 @@ class PhaseSixDeliveryTest extends TestCase
 
         $this->assertSame($startingBalance - 18, (float) DB::table('stock_balances')
             ->where('warehouse_id', $warehouseId)->where('product_id', $productId)->value('quantity'));
+        $this->actingAs($owner)->getJson($overview)->assertOk()
+            ->assertJsonPath("{$path}.available_quantity", (int) $startingBalance - 18)
+            ->assertJsonPath("{$path}.reserved_quantity", 0)
+            ->assertJsonPath("{$path}.total_quantity", (int) $startingBalance - 18);
+        $this->actingAs($driver);
+
         $this->assertDatabaseMissing('stock_movements', ['movement_type' => 'delivery_issue_reversal', 'reference_id' => $deliveryId]);
 
         DB::table('stock_balances')->where('warehouse_id', $warehouseId)->where('product_id', $productId)->update(['quantity' => 1]);

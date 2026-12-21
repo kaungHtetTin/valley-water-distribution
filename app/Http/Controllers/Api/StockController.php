@@ -11,6 +11,7 @@ use App\Models\SupplierPayment;
 use App\Services\InventoryService;
 use App\Support\ApiResponse;
 use App\Support\AppAccess;
+use App\Support\StockReservation;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -424,57 +425,81 @@ class StockController extends Controller
         }
 
         $filteredProductIds = (clone $productQuery)->reorder()->select('products.id');
-        $totalQuantity = DB::table('stock_balances')
+        $stock = DB::table('stock_balances')
             ->whereIn('warehouse_id', $warehouseIds)
-            ->whereIn('product_id', $filteredProductIds)
-            ->sum('quantity');
+            ->whereIn('product_id', clone $filteredProductIds)
+            ->selectRaw('warehouse_id, product_id, quantity AS on_hand, 0 AS reserved');
+        $reservations = StockReservation::query()
+            ->whereIn('deliveries.warehouse_id', $warehouseIds)
+            ->whereIn('delivery_items.product_id', clone $filteredProductIds)
+            ->selectRaw('deliveries.warehouse_id, delivery_items.product_id, 0 AS on_hand, delivery_items.planned_quantity AS reserved');
+        $balances = DB::query()->fromSub($stock->unionAll($reservations), 'warehouse_stock');
 
-        $warehouseTotals = DB::table('stock_balances')
-            ->whereIn('warehouse_id', $warehouseIds)
-            ->whereIn('product_id', (clone $filteredProductIds))
-            ->select('warehouse_id')
-            ->selectRaw('COALESCE(SUM(quantity), 0) as total_quantity')
-            ->groupBy('warehouse_id')
-            ->pluck('total_quantity', 'warehouse_id');
+        $warehouseTotals = (clone $balances)->groupBy('warehouse_id')
+            ->selectRaw('warehouse_id, SUM(on_hand) AS total_quantity, SUM(reserved) AS reserved_quantity')
+            ->get()->keyBy('warehouse_id');
+        $totalQuantity = (float) $warehouseTotals->sum('total_quantity');
+        $reservedQuantity = (float) $warehouseTotals->sum('reserved_quantity');
 
         $paginator = $productQuery
             ->select(['id', 'sku', 'name', 'unit'])
             ->paginate(min(max((int) $request->query('per_page', 20), 1), 100));
 
-        $pageProductIds = collect($paginator->items())->pluck('id')->map(fn ($id) => (int) $id)->all();
-        $balances = DB::table('stock_balances')
-            ->whereIn('warehouse_id', $warehouseIds)
-            ->whereIn('product_id', $pageProductIds)
-            ->get(['warehouse_id', 'product_id', 'quantity'])
-            ->keyBy(fn ($balance) => "{$balance->product_id}:{$balance->warehouse_id}");
+        $pageProductIds = collect($paginator->items())->pluck('id');
+        $pageBalances = $balances->whereIn('product_id', $pageProductIds)
+            ->groupBy('warehouse_id', 'product_id')
+            ->selectRaw('warehouse_id, product_id, SUM(on_hand) AS total_quantity, SUM(reserved) AS reserved_quantity')
+            ->get()->keyBy(fn ($balance) => "{$balance->product_id}:{$balance->warehouse_id}");
 
         return ApiResponse::success('Stock balances loaded.', [
-            'warehouses' => $warehouses->map(fn ($warehouse) => [
-                'id' => (int) $warehouse->id,
-                'code' => $warehouse->code,
-                'name' => $warehouse->name,
-                'total_quantity' => (float) ($warehouseTotals[$warehouse->id] ?? 0),
-            ]),
-            'items' => collect($paginator->items())->map(function ($product) use ($warehouses, $balances) {
-                $quantities = $warehouses->mapWithKeys(function ($warehouse) use ($product, $balances) {
-                    $balance = $balances->get("{$product->id}:{$warehouse->id}");
+            'warehouses' => $warehouses->map(function ($warehouse) use ($warehouseTotals) {
+                $balance = $warehouseTotals->get($warehouse->id);
+                $total = (float) ($balance->total_quantity ?? 0);
+                $reserved = (float) ($balance->reserved_quantity ?? 0);
 
-                    return [(string) $warehouse->id => (float) ($balance->quantity ?? 0)];
-                })->all();
+                return [
+                    'id' => (int) $warehouse->id,
+                    'code' => $warehouse->code,
+                    'name' => $warehouse->name,
+                    'total_quantity' => $total,
+                    'reserved_quantity' => $reserved,
+                    'available_quantity' => round($total - $reserved, 2),
+                ];
+            }),
+            'items' => collect($paginator->items())->map(function ($product) use ($warehouses, $pageBalances) {
+                $stockByWarehouse = $warehouses->mapWithKeys(function ($warehouse) use ($product, $pageBalances) {
+                    $balance = $pageBalances->get("{$product->id}:{$warehouse->id}");
+                    $total = (float) ($balance->total_quantity ?? 0);
+                    $reserved = (float) ($balance->reserved_quantity ?? 0);
+
+                    return [$warehouse->id => [
+                        'available_quantity' => round($total - $reserved, 2),
+                        'reserved_quantity' => $reserved,
+                        'total_quantity' => $total,
+                    ]];
+                });
+                $quantities = $stockByWarehouse->map(fn ($balance) => $balance['total_quantity']);
+                $total = (float) $quantities->sum();
+                $reserved = (float) $stockByWarehouse->sum('reserved_quantity');
 
                 return [
                     'product_id' => (int) $product->id,
                     'product_sku' => $product->sku,
                     'product_name' => $product->name,
                     'unit' => $product->unit,
-                    'quantities' => $quantities,
-                    'quantity' => (float) array_sum($quantities),
+                    'quantities' => $quantities->all(),
+                    'quantity' => $total,
+                    'stock_by_warehouse' => $stockByWarehouse->all(),
+                    'reserved_quantity' => $reserved,
+                    'available_quantity' => round($total - $reserved, 2),
                 ];
             }),
             'summary' => [
                 'products_count' => $paginator->total(),
                 'warehouses_count' => $warehouses->count(),
-                'total_quantity' => (float) $totalQuantity,
+                'total_quantity' => $totalQuantity,
+                'reserved_quantity' => $reservedQuantity,
+                'available_quantity' => round($totalQuantity - $reservedQuantity, 2),
             ],
             'meta' => [
                 'current_page' => $paginator->currentPage(),
@@ -796,28 +821,33 @@ class StockController extends Controller
         $this->authorizePermission($request, self::MANAGE_PERMISSION);
 
         return DB::transaction(function () use ($request, $documentCode) {
-            $this->removeReceipt($documentCode);
+            $balances = $this->removeReceipt($documentCode);
             $request->attributes->set('receipt_document_code', $documentCode);
-            return $this->storeReceipt($request)->setStatusCode(200);
+            $response = $this->storeReceipt($request);
+            $this->checkReceiptReservations($balances);
+
+            return $response->setStatusCode(200);
         }, 3);
     }
 
     public function destroyReceipt(Request $request, string $documentCode)
     {
         $this->authorizePermission($request, self::MANAGE_PERMISSION);
-        DB::transaction(fn () => $this->removeReceipt($documentCode), 3);
+        DB::transaction(fn () => $this->checkReceiptReservations($this->removeReceipt($documentCode)), 3);
 
         return ApiResponse::success('Stock receipt deleted.');
     }
 
-    private function removeReceipt(string $documentCode): void
+    private function removeReceipt(string $documentCode): array
     {
         $movements = StockMovement::where('document_code', $documentCode)->orderBy('id')->lockForUpdate()->get();
         abort_if($movements->isEmpty(), 404, 'Stock receipt not found.');
         abort_if($movements->contains(fn ($line) => ! in_array($line->movement_type, ['opening', 'receive'])), 422, 'Only stock receipts can be edited or deleted.');
 
+        $balances = [];
         foreach ($movements as $line) {
             $balance = $this->inventory->balanceFor($line->warehouse_id, $line->product_id);
+            $balances[$balance->id] ??= [$balance, (float) $balance->quantity];
             $history = StockMovement::where('warehouse_id', $line->warehouse_id)
                 ->where('product_id', $line->product_id)
                 ->where(fn ($query) => $query->where('document_code', '!=', $documentCode)->orWhereNull('document_code'))->orderBy('id')->lockForUpdate()->get();
@@ -850,6 +880,18 @@ class StockController extends Controller
         }
         SupplierLedgerEntry::where('source_type', 'stock_receipt')->where('source_key', $documentCode)->delete();
         StockMovement::where('document_code', $documentCode)->delete();
+
+        return $balances;
+    }
+
+    private function checkReceiptReservations(array $balances): void
+    {
+        foreach ($balances as [$balance, $originalQuantity]) {
+            $balance->refresh();
+            if ((float) $balance->quantity < $originalQuantity) {
+                $this->inventory->assertUnreservedStock($balance, 0);
+            }
+        }
     }
 
     public function storeTransfer(Request $request)
