@@ -19,6 +19,7 @@ export const reportCopy = {
     'Route sales': 'လမ်းကြောင်းအလိုက် အရောင်း', 'Customer sales': 'ဖောက်သည်အလိုက် အရောင်း', 'Product sales': 'ပစ္စည်းအလိုက် အရောင်း',
     'Expenses': 'အသုံးစရိတ်များ', 'Payroll': 'လစာ', 'Driver performance': 'ယာဉ်မောင်း စွမ်းဆောင်ရည်',
     'Name': 'အမည်', 'Invoices': 'ငွေတောင်းခံလွှာများ', 'Shop': 'ဆိုင်', 'Product': 'ပစ္စည်း', 'Quantity': 'အရေအတွက်',
+    'Sold Qty': 'ရောင်းရသည့် အရေအတွက်', 'FOC Qty': 'အခမဲ့ပေးသည့် အရေအတွက်', 'Total Qty': 'စုစုပေါင်း အရေအတွက်',
     'Category': 'အမျိုးအစား', 'Records': 'မှတ်တမ်းများ', 'Amount': 'ငွေပမာဏ', 'Staff group': 'ဝန်ထမ်းအုပ်စု',
     'Gross': 'စုစုပေါင်းလစာ', 'Deductions': 'နုတ်ယူငွေ', 'Net pay': 'အသားတင်လစာ', 'Stops': 'ပို့ဆောင်ရာနေရာများ',
     'Completion': 'ပြီးစီးနှုန်း', 'Delivered': 'ပို့ပြီး', 'Returned': 'ပြန်အပ်', 'Damaged': 'ပျက်စီး',

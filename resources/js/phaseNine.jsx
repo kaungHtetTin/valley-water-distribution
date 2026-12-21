@@ -17,7 +17,14 @@ const sections = {
     daily_totals: { label: 'Daily totals', columns: [['date', 'Date'], ['invoices', 'Invoices'], ['sales', 'Total sales', 'money'], ['cash_collected', 'Cash collected', 'money']] },
     route_sales: { label: 'Route sales', columns: [['code', 'Route'], ['name', 'Name'], ['invoices', 'Invoices'], ['amount', 'Sales', 'money']] },
     customer_sales: { label: 'Customer sales', columns: [['code', 'Customer'], ['name', 'Shop'], ['invoices', 'Invoices'], ['amount', 'Sales', 'money']] },
-    product_sales: { label: 'Product sales', totals: ['quantity', 'amount'], columns: [['code', 'Product'], ['name', 'Name'], ['quantity', 'Quantity', 'number'], ['amount', 'Sales', 'money']] },
+    product_sales: {
+        label: 'Product sales',
+        totals: ['sale_quantity', 'foc_quantity', 'quantity', 'amount'],
+        columns: [
+            ['code', 'Product'], ['name', 'Name'], ['sale_quantity', 'Sold Qty', 'number'],
+            ['foc_quantity', 'FOC Qty', 'number'], ['quantity', 'Total Qty', 'number'], ['amount', 'Sales', 'money'],
+        ],
+    },
     expenses: { label: 'Expenses', columns: [['code', 'Category'], ['name', 'Name'], ['records', 'Records'], ['amount', 'Amount', 'money']] },
     payroll: { label: 'Payroll', columns: [['code', 'Staff group'], ['gross', 'Gross', 'money'], ['deductions', 'Deductions', 'money'], ['amount', 'Net pay', 'money']] },
     drivers: { label: 'Driver performance', columns: [['code', 'Driver'], ['name', 'Name'], ['deliveries', 'Stops'], ['completion', 'Completion', 'percent'], ['quantity', 'Delivered'], ['returned', 'Returned'], ['damaged', 'Damaged']] },

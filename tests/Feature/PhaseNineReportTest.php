@@ -185,7 +185,14 @@ class PhaseNineReportTest extends TestCase
         $report = $this->getJson('/api/reports/operations?'.$query)->assertOk();
         $report->assertJsonPath('data.summary.sales', 5500)->assertJsonCount(1, 'data.breakdowns.customer_sales')
             ->assertJsonPath('data.breakdowns.customer_sales.0.invoices', 1)
+            ->assertJsonPath('data.breakdowns.product_sales.0.sale_quantity', 2)
+            ->assertJsonPath('data.breakdowns.product_sales.0.foc_quantity', 1)
+            ->assertJsonPath('data.breakdowns.product_sales.0.quantity', 3)
             ->assertJsonPath('data.breakdowns.product_sales.0.amount', 5500);
+        $productCsv = $this->get('/api/reports/operations/export?'.$query.'&section=product_sales')->assertOk();
+        $productRows = $this->csvRows($productCsv->streamedContent());
+        $this->assertCount(1, $productRows);
+        $this->assertSame(['2', '1', '3', '5500'], array_map(fn ($key) => $productRows[0][$key], ['sale_quantity', 'foc_quantity', 'quantity', 'amount']));
         $response = $this->get('/api/reports/operations/export?'.$query.'&section=customer_sales')->assertOk()
             ->assertHeader('content-type', 'text/csv; charset=UTF-8')
             ->assertDownload('valley-customer_sales-items-2026-08-29-2026-08-29.csv');

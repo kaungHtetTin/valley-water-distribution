@@ -212,7 +212,9 @@ class OperationsReportController extends Controller
                 'invoice_items.product_sku as code', 'invoice_items.product_name as name',
                 DB::raw('SUM(invoice_items.quantity) as quantity'),
                 DB::raw('SUM(invoice_items.line_total) as amount'),
-            ])->map(fn ($row) => $this->numericRow($row, ['quantity', 'amount']));
+                DB::raw("SUM(CASE WHEN invoice_items.item_type = 'sale' THEN invoice_items.quantity ELSE 0 END) as sale_quantity"),
+                DB::raw("SUM(CASE WHEN invoice_items.item_type = 'foc' THEN invoice_items.quantity ELSE 0 END) as foc_quantity"),
+            ])->map(fn ($row) => $this->numericRow($row, ['quantity', 'amount', 'sale_quantity', 'foc_quantity']));
 
         $cashIn = (float) $transactions->where('direction', 'in')->sum('amount');
         $cashOut = (float) $transactions->where('direction', 'out')->sum('amount');
