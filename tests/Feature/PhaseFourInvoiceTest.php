@@ -36,7 +36,9 @@ class PhaseFourInvoiceTest extends TestCase
 
         $orderId = $createdOrder->json('data.order.id');
 
-        $confirmed = $this->postJson("/api/orders/{$orderId}/confirm")
+        $confirmed = $this->postJson("/api/orders/{$orderId}/confirm", [
+            'warehouse_id' => DB::table('warehouses')->where('code', 'WH-TGI')->value('id'),
+        ])
             ->assertOk()
             ->assertJsonPath('data.order.status', 'invoiced')
             ->assertJsonPath('data.financial_record.status', 'issued');

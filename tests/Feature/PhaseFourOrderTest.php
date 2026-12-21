@@ -11,6 +11,11 @@ class PhaseFourOrderTest extends TestCase
 {
     use RefreshDatabase;
 
+    private function confirmationWarehouse(): array
+    {
+        return ['warehouse_id' => DB::table('warehouses')->where('code', 'WH-TGI')->value('id')];
+    }
+
     public function test_office_can_load_order_setup_with_active_areas()
     {
         $this->seed();
@@ -70,7 +75,7 @@ class PhaseFourOrderTest extends TestCase
             'route_id' => $route->id,
         ]);
 
-        $confirmed = $this->postJson("/api/orders/{$orderId}/confirm")
+        $confirmed = $this->postJson("/api/orders/{$orderId}/confirm", $this->confirmationWarehouse())
             ->assertOk()
             ->assertJsonPath('data.order.status', 'invoiced')
             ->assertJsonPath('data.financial_record.status', 'issued');
@@ -184,7 +189,7 @@ class PhaseFourOrderTest extends TestCase
             ->assertJsonPath('data.order.code', $orderCode)
             ->assertJsonPath('data.items.0.quantity', 10);
 
-        $this->postJson("/api/orders/{$orderId}/confirm")
+        $this->postJson("/api/orders/{$orderId}/confirm", $this->confirmationWarehouse())
             ->assertOk()
             ->assertJsonPath('data.order.status', 'invoiced')
             ->assertJsonPath('data.order.credit_due_date', null)
@@ -242,7 +247,7 @@ class PhaseFourOrderTest extends TestCase
             ]],
         ])->assertCreated();
         $orderId = $created->json('data.order.id');
-        $confirmed = $this->postJson("/api/orders/{$orderId}/confirm")
+        $confirmed = $this->postJson("/api/orders/{$orderId}/confirm", $this->confirmationWarehouse())
             ->assertOk()
             ->assertJsonPath('data.order.status', 'invoiced');
         $invoiceId = $confirmed->json('data.financial_record.id');
@@ -343,7 +348,7 @@ class PhaseFourOrderTest extends TestCase
         ])->assertCreated();
         $confirmedOrderId = $created->json('data.order.id');
 
-        $this->postJson("/api/orders/{$confirmedOrderId}/confirm")
+        $this->postJson("/api/orders/{$confirmedOrderId}/confirm", $this->confirmationWarehouse())
             ->assertOk();
 
         $this->postJson("/api/orders/{$confirmedOrderId}/cancel")

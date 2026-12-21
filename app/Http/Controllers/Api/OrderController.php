@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\FinancialTransaction;
 use App\Models\Invoice;
 use App\Models\Order;
+use App\Services\InventoryService;
 use App\Support\ApiResponse;
 use App\Support\AppAccess;
 use App\Support\OrderStockAvailability;
@@ -16,6 +17,8 @@ use Illuminate\Validation\Rule;
 
 class OrderController extends Controller
 {
+    public function __construct(private InventoryService $inventory) {}
+
     public function meta(Request $request)
     {
         $this->authorizePermission($request, 'office.orders.view');
@@ -72,6 +75,7 @@ class OrderController extends Controller
             'price_types' => DB::table('price_types')->where('is_active', true)->orderBy('name')->get(['id', 'code', 'name', 'is_default']),
             'areas' => DB::table('areas')->where('is_active', true)->orderBy('name')->get(['id', 'code', 'name']),
             'routes' => DB::table('routes')->where('is_active', true)->orderBy('name')->get(['id', 'area_id', 'code', 'name']),
+            'warehouses' => DB::table('warehouses')->where('is_active', true)->orderBy('name')->get(['id', 'code', 'name']),
         ]);
     }
 
@@ -255,19 +259,34 @@ class OrderController extends Controller
         abort_unless($order->area_id && $order->route_id, 422, 'Assign the delivery area and route before confirming this order.');
         abort_if(trim((string) $order->delivery_address) === '', 422, 'Add the delivery address before confirming this order.');
 
-        $invoice = DB::transaction(function () use ($order, $request) {
+        $validated = $request->validate(['warehouse_id' => ['nullable', 'integer']]);
+        $invoice = DB::transaction(function () use ($order, $request, $validated) {
             $lockedOrder = Order::with('items')->lockForUpdate()->findOrFail($order->id);
             abort_unless($lockedOrder->status === 'pending', 409, 'Only pending orders can be confirmed.');
             abort_unless($lockedOrder->area_id && $lockedOrder->route_id, 422, 'Assign the delivery area and route before confirming this order.');
             abort_if(trim((string) $lockedOrder->delivery_address) === '', 422, 'Add the delivery address before confirming this order.');
+            $warehouses = DB::table('warehouses')->where('is_active', true);
+            if (isset($validated['warehouse_id'])) {
+                $warehouseId = $warehouses->where('id', $validated['warehouse_id'])->value('id');
+                abort_unless($warehouseId, 422, 'Select an active warehouse to confirm this order.');
+            } else {
+                $activeWarehouseIds = $warehouses->limit(2)->pluck('id');
+                abort_unless($activeWarehouseIds->count() === 1, 422, 'Select an active warehouse to confirm this order.');
+                $warehouseId = $activeWarehouseIds->first();
+            }
+
+            abort_unless($lockedOrder->items->isNotEmpty(), 422, 'Order items are required.');
+            abort_if($lockedOrder->items->contains(fn ($item) => ! $item->product_id), 422, 'Every order item must reference a product before confirmation.');
+            $this->inventory->assertWarehouseCanReserve($warehouseId, $lockedOrder->items->groupBy('product_id')->map->sum('quantity')->all());
             $lockedOrder->update([
                 'status' => 'confirmed',
+                'reservation_warehouse_id' => $warehouseId,
                 'confirmed_by' => $request->user()?->id,
                 'confirmed_at' => now(),
             ]);
 
             return $this->issueFinancialRecord($lockedOrder, $request->user()?->id);
-        });
+        }, 3);
 
         $orderPayload = $this->baseQuery()->select($this->orderColumns())->where('orders.id', $order->id)->first();
         abort_unless($orderPayload, 404);
@@ -308,6 +327,11 @@ class OrderController extends Controller
                     409,
                     'An order with recorded payments cannot be edited.'
                 );
+            }
+
+            if ($lockedOrder->reservation_warehouse_id && $lockedOrder->status !== 'pending') {
+                $quantities = collect($items)->groupBy('product_id')->map->sum('quantity')->all();
+                $this->inventory->assertWarehouseCanReserve($lockedOrder->reservation_warehouse_id, $quantities, excludedOrderIds: [$lockedOrder->id]);
             }
 
             $totals = $this->totals($items);
@@ -368,7 +392,7 @@ class OrderController extends Controller
                     ->where('reference_id', $invoice->id)
                     ->delete();
             }
-        });
+        }, 3);
 
         $orderPayload = $this->baseQuery()->select($this->orderColumns())->where('orders.id', $order->id)->first();
         abort_unless($orderPayload, 404);
@@ -385,6 +409,8 @@ class OrderController extends Controller
         abort_unless(in_array($order->status, ['pending', 'confirmed', 'invoiced'], true), 409, 'Only unassigned orders can be cancelled.');
 
         DB::transaction(function () use ($order) {
+            $order = Order::query()->lockForUpdate()->findOrFail($order->id);
+            abort_unless(in_array($order->status, ['pending', 'confirmed', 'invoiced'], true), 409, 'Only unassigned orders can be cancelled.');
             $invoice = Invoice::query()->where('order_id', $order->id)->where('status', '!=', 'cancelled')->first();
             if ($invoice) {
                 abort_if(DB::table('collections')->where('invoice_id', $invoice->id)->where('status', 'approved')->exists(), 409, 'An order with recorded payments cannot be cancelled.');
@@ -413,7 +439,7 @@ class OrderController extends Controller
                 FinancialTransaction::query()->where('reference_type', 'invoice')->where('reference_id', $invoice->id)->delete();
             }
             $order->update(['status' => 'cancelled']);
-        });
+        }, 3);
 
         $orderPayload = $this->baseQuery()->select($this->orderColumns())->where('orders.id', $order->id)->first();
         abort_unless($orderPayload, 404);
@@ -562,6 +588,7 @@ class OrderController extends Controller
             'area_id' => $order->area_id,
             'area' => $order->area,
             'route_id' => $order->route_id,
+            'reservation_warehouse_id' => $order->reservation_warehouse_id,
             'delivery_address' => $order->delivery_address,
             'contact_name' => $order->contact_name,
             'route' => $order->route,

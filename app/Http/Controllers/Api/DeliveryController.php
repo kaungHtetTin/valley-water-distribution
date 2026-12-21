@@ -151,7 +151,9 @@ class DeliveryController extends Controller
         abort_unless(DB::table('employees')->where('id', $validated['driver_id'])->where('employee_type', 'driver')->where('is_active', true)->exists(), 422, 'Active driver is required.');
         abort_unless(DB::table('vehicles')->where('id', $validated['vehicle_id'])->where('is_active', true)->exists(), 422, 'Active vehicle is required.');
         $plannedDate = Carbon::parse($validated['planned_date']);
-        [$trip, $deliveries] = DB::transaction(function () use ($invoiceIds, $invoiceRoutes, $plannedDate, $request, $validated) {
+        $orderIds = $invoices->pluck('order_id')->filter()->all();
+        [$trip, $deliveries] = DB::transaction(function () use ($invoiceIds, $invoiceRoutes, $orderIds, $plannedDate, $request, $validated) {
+            Order::whereIn('id', $orderIds)->orderBy('id')->lockForUpdate()->get(['id']);
             $lockedInvoices = Invoice::with('items')->whereIn('id', $invoiceIds)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
             abort_unless($lockedInvoices->count() === $invoiceIds->count(), 422, 'Every selected order must have an invoice.');
             abort_unless($lockedInvoices->every(fn ($invoice) => $invoice->status === 'issued'), 409, 'Only issued orders can be assigned to a delivery trip.');
@@ -161,7 +163,11 @@ class DeliveryController extends Controller
             $invoices = $invoiceIds->map(fn ($id) => $lockedInvoices->get($id));
             $items = $invoices->flatMap(fn ($invoice) => $invoice->items);
             abort_if($items->contains(fn ($item) => ! $item->product_id), 422, 'Every delivery item must reference a product before assignment.');
-            $this->checkWarehouseReservation((int) $validated['warehouse_id'], $items->groupBy('product_id')->map->sum('quantity')->all());
+            $this->inventory->assertWarehouseCanReserve(
+                (int) $validated['warehouse_id'],
+                $items->groupBy('product_id')->map->sum('quantity')->all(),
+                excludedOrderIds: $orderIds,
+            );
 
             $trip = DeliveryTrip::create([
                 'code' => $this->nextTripCode($plannedDate),
@@ -206,11 +212,10 @@ class DeliveryController extends Controller
                 foreach ($invoice->items as $item) {
                     $delivery->items()->create(['invoice_item_id' => $item->id, 'product_id' => $item->product_id, 'product_sku' => $item->product_sku, 'product_name' => $item->product_name, 'unit' => $item->unit, 'item_type' => $item->item_type ?? ((float) $item->unit_price > 0 ? 'sale' : 'foc'), 'unit_price' => $item->unit_price, 'discount_amount' => $item->discount_amount, 'planned_quantity' => $item->quantity]);
                 }
-                if ($invoice->order_id) {
-                    DB::table('orders')->where('id', $invoice->order_id)->update(['status' => 'assigned', 'updated_at' => now()]);
-                }
                 $deliveries->push($delivery);
             }
+            Order::whereIn('id', $orderIds)->update(['status' => 'assigned']);
+            $this->moveOrderReservations($orderIds, (int) $validated['warehouse_id']);
 
             return [$trip, $deliveries];
         }, 3);
@@ -259,11 +264,12 @@ class DeliveryController extends Controller
             if ($deliveries->contains(fn ($stop) => (int) $stop->warehouse_id !== (int) $validated['warehouse_id'])) {
                 $items = DeliveryItem::whereIn('delivery_id', $deliveries->pluck('id'))->get();
                 abort_if($items->contains(fn ($item) => ! $item->product_id), 422, 'Every delivery item must reference a product before assignment.');
-                $this->checkWarehouseReservation(
+                $this->inventory->assertWarehouseCanReserve(
                     (int) $validated['warehouse_id'],
                     $items->groupBy('product_id')->map->sum('planned_quantity')->all(),
                     $deliveries->modelKeys(),
                 );
+                $this->moveOrderReservations($deliveries->pluck('order_id')->filter()->all(), (int) $validated['warehouse_id']);
             }
 
             $shared = [
@@ -299,7 +305,7 @@ class DeliveryController extends Controller
                 DeliveryTrip::whereKey($delivery->trip_id)->update(['status' => 'cancelled', 'updated_at' => now()]);
             }
             DB::table('orders')->whereIn('id', $deliveries->pluck('order_id')->filter())->update(['status' => 'invoiced', 'updated_at' => now()]);
-        });
+        }, 3);
 
         return $this->showResponse($delivery->fresh(), 200, 'Delivery trip cancelled.');
     }
@@ -1183,13 +1189,9 @@ class DeliveryController extends Controller
         return $codePrefix.str_pad((string) $next, 4, '0', STR_PAD_LEFT);
     }
 
-    private function checkWarehouseReservation(int $warehouseId, array $quantities, array $excludedDeliveryIds = []): void
+    private function moveOrderReservations(array $orderIds, int $warehouseId): void
     {
-        ksort($quantities, SORT_NUMERIC);
-        foreach ($quantities as $productId => $quantity) {
-            $balance = $this->inventory->balanceFor($warehouseId, (int) $productId);
-            $this->inventory->assertUnreservedStock($balance, (float) $quantity, $excludedDeliveryIds);
-        }
+        Order::whereIn('id', $orderIds)->whereNotNull('reservation_warehouse_id')->update(['reservation_warehouse_id' => $warehouseId]);
     }
 
     private function reconcileDeliveryIssues(Delivery $delivery, array $loadedByProduct, ?int $userId, Carbon $movementDate): void

@@ -11,6 +11,81 @@ class PhaseSixDeliveryTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_order_confirmation_reserves_stock_through_trip_assignment_and_loading(): void
+    {
+        $this->seed([\Database\Seeders\SetupSeeder::class, \Database\Seeders\DemoSeeder::class]);
+        $this->actingAs(User::where('email', 'owner@valley.test')->firstOrFail());
+
+        $warehouseId = DB::table('warehouses')->where('code', 'WH-TGI')->value('id');
+        $otherWarehouseId = DB::table('warehouses')->where('code', 'WH-NSN')->value('id');
+        $productId = DB::table('products')->where('sku', 'VAL-5G')->value('id');
+        $route = DB::table('routes')->where('code', 'TGI-N')->first();
+        $overview = "/api/stock/balances?warehouse_id={$warehouseId}&product_id={$productId}";
+        $otherOverview = "/api/stock/balances?warehouse_id={$otherWarehouseId}&product_id={$productId}";
+        $onHand = (int) DB::table('stock_balances')->where('warehouse_id', $warehouseId)->where('product_id', $productId)->value('quantity');
+        $order = [
+            'area_id' => $route->area_id, 'route_id' => $route->id, 'recipient_name' => 'Reservation test',
+            'delivery_address' => 'Taunggyi', 'order_date' => '2026-12-19',
+            'items' => [
+                ['product_id' => $productId, 'quantity' => 3, 'item_type' => 'sale'],
+                ['product_id' => $productId, 'quantity' => 1, 'item_type' => 'foc'],
+            ],
+        ];
+        $orderId = $this->postJson('/api/orders', $order)->assertCreated()->json('data.order.id');
+        $this->getJson($overview)->assertOk()->assertJsonPath('data.summary.reserved_quantity', 18);
+        $this->postJson("/api/orders/{$orderId}/confirm")->assertUnprocessable();
+
+        $balance = DB::table('stock_balances')->where('warehouse_id', $warehouseId)->where('product_id', $productId);
+        $balance->update(['quantity' => 21]);
+        $this->postJson("/api/orders/{$orderId}/confirm", ['warehouse_id' => $warehouseId])->assertConflict();
+        $this->assertDatabaseHas('orders', ['id' => $orderId, 'status' => 'pending']);
+        $this->assertDatabaseMissing('invoices', ['order_id' => $orderId]);
+
+        $balance->update(['quantity' => 22]);
+        $invoiceId = $this->postJson("/api/orders/{$orderId}/confirm", ['warehouse_id' => $warehouseId])->assertOk()->json('data.financial_record.id');
+        $this->getJson($overview)->assertOk()
+            ->assertJsonPath("data.items.0.stock_by_warehouse.{$warehouseId}.total_quantity", 22)
+            ->assertJsonPath("data.items.0.stock_by_warehouse.{$warehouseId}.reserved_quantity", 22)
+            ->assertJsonPath("data.items.0.stock_by_warehouse.{$warehouseId}.available_quantity", 0);
+
+        $assignment = [
+            'invoice_id' => $invoiceId, 'warehouse_id' => $warehouseId,
+            'driver_id' => DB::table('employees')->where('code', 'DRV-001')->value('id'),
+            'vehicle_id' => DB::table('vehicles')->where('code', 'VEH-001')->value('id'),
+            'planned_date' => '2026-12-20',
+        ];
+        $deliveryId = $this->postJson('/api/deliveries', $assignment)->assertCreated()->json('data.delivery.id');
+        $this->getJson($overview)->assertOk()->assertJsonPath('data.summary.reserved_quantity', 22);
+        $this->postJson("/api/deliveries/{$deliveryId}/cancel")->assertOk();
+        $this->getJson($overview)->assertOk()->assertJsonPath('data.summary.reserved_quantity', 22);
+
+        $order['items'][0]['quantity'] = 5;
+        $this->putJson("/api/orders/{$orderId}", $order)->assertConflict();
+        $balance->update(['quantity' => $onHand]);
+        $this->putJson("/api/orders/{$orderId}", $order)->assertOk();
+        $this->getJson($overview)->assertOk()->assertJsonPath('data.summary.reserved_quantity', 24);
+        $assignment['warehouse_id'] = $otherWarehouseId;
+        $deliveryId = $this->postJson('/api/deliveries', $assignment)->assertCreated()->json('data.delivery.id');
+        $otherOnHand = (int) DB::table('stock_balances')->where('warehouse_id', $otherWarehouseId)->where('product_id', $productId)->value('quantity');
+        $this->getJson($overview)->assertOk()->assertJsonPath('data.summary.reserved_quantity', 18);
+        $this->getJson($otherOverview)->assertOk()->assertJsonPath('data.summary.reserved_quantity', 6);
+
+        $this->actingAs(User::where('email', 'driver@valley.test')->firstOrFail());
+        $this->postJson("/api/mobile/deliveries/{$deliveryId}/confirm-loading")->assertOk();
+        $this->actingAs(User::where('email', 'owner@valley.test')->firstOrFail());
+        $this->getJson($otherOverview)->assertOk()
+            ->assertJsonPath('data.summary.reserved_quantity', 0)
+            ->assertJsonPath('data.summary.available_quantity', $otherOnHand - 6)
+            ->assertJsonPath('data.summary.total_quantity', $otherOnHand - 6);
+
+        DB::table('warehouses')->where('id', $otherWarehouseId)->update(['is_active' => false]);
+        $cancelledOrderId = $this->postJson('/api/orders', $order)->assertCreated()->json('data.order.id');
+        $this->postJson("/api/orders/{$cancelledOrderId}/confirm")->assertOk();
+        $this->getJson($overview)->assertOk()->assertJsonPath('data.summary.reserved_quantity', 24);
+        $this->postJson("/api/orders/{$cancelledOrderId}/cancel")->assertOk();
+        $this->getJson($overview)->assertOk()->assertJsonPath('data.summary.reserved_quantity', 18);
+    }
+
     public function test_office_can_assign_an_issued_invoice_for_delivery()
     {
         $this->seed([\Database\Seeders\SetupSeeder::class, \Database\Seeders\DemoSeeder::class]);

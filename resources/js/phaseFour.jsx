@@ -25,7 +25,10 @@ const copy = {
         confirmed: 'Confirmed',
         confirm: 'Confirm',
         confirmOrder: 'Confirm order',
-        confirmPrompt: 'Confirm this order for delivery planning?',
+        confirmPrompt: 'Confirm this order and reserve its stock?',
+        reservationWarehouse: 'Reservation warehouse',
+        selectWarehouse: 'Select a warehouse',
+        noWarehouse: 'An active warehouse is required to confirm this order.',
         cancelOrder: 'Cancel order',
         cancelOrderPrompt: 'Cancel this order? It will be removed from the active sales workflow.',
         confirmCancellation: 'Yes, cancel order',
@@ -227,7 +230,7 @@ export function OrdersScreen({ locale, canManage = false, creating = false, edit
     const defaultCreditDueDate = datePlusDays(today, 7);
     const emptyFilters = { search: '', status: '', customer_scope: '', customer_id: '', area_id: '', route_id: '', price_type_id: '', payment_type: '', date_from: '', date_to: '', delivery_from: '', delivery_to: '', min_total: '', max_total: '', driver_modified: '' };
     const [filters, setFilters] = usePageState('phaseFour:filters:1', emptyFilters);
-    const [meta, setMeta] = useState({ loading: true, customers: [], products: [], price_types: [], areas: [], routes: [], error: '' });
+    const [meta, setMeta] = useState({ loading: true, customers: [], products: [], price_types: [], areas: [], routes: [], warehouses: [], error: '' });
     const [state, setState] = useState({ loading: true, items: [], summary: {}, pageMeta: {}, error: '' });
     const [page, setPage] = usePageState('phaseFour:page:2', 1);
     const [refreshKey, setRefreshKey] = useState(0);
@@ -262,8 +265,8 @@ export function OrdersScreen({ locale, canManage = false, creating = false, edit
     useEffect(() => {
         let mounted = true;
         window.axios.get(`${apiBase('orders')}/meta`)
-            .then(({ data }) => mounted && setMeta({ loading: false, customers: data.data.customers, products: data.data.products, price_types: data.data.price_types, areas: data.data.areas || [], routes: data.data.routes || [], error: '' }))
-            .catch((error) => mounted && setMeta({ loading: false, customers: [], products: [], price_types: [], areas: [], routes: [], error: requestMessage(error, locale) }));
+            .then(({ data }) => mounted && setMeta({ loading: false, customers: data.data.customers, products: data.data.products, price_types: data.data.price_types, areas: data.data.areas || [], routes: data.data.routes || [], warehouses: data.data.warehouses || [], error: '' }))
+            .catch((error) => mounted && setMeta({ loading: false, customers: [], products: [], price_types: [], areas: [], routes: [], warehouses: [], error: requestMessage(error, locale) }));
         return () => { mounted = false; };
     }, [locale]);
 
@@ -520,11 +523,26 @@ export function OrdersScreen({ locale, canManage = false, creating = false, edit
     };
 
     const confirmOrder = async (order) => {
-        if (!canManage || processingId || !await confirmAction(t(locale, 'confirmPrompt'))) return;
+        if (!canManage || processingId || meta.loading) return;
+        const warehouses = meta.warehouses;
+        if (!warehouses.length) {
+            setState((current) => ({ ...current, error: meta.error || t(locale, 'noWarehouse') }));
+            return;
+        }
         setProcessingId(order.id);
         setState((current) => ({ ...current, error: '' }));
         try {
-            const { data } = await window.axios.post(`${apiBase('orders')}/${order.id}/confirm`);
+            const message = t(locale, 'confirmPrompt');
+            const onlyWarehouse = warehouses.length === 1 ? warehouses[0] : null;
+            const confirmed = onlyWarehouse
+                ? await confirmAction(`${message} ${t(locale, 'reservationWarehouse')} — ${onlyWarehouse.name}`)
+                : await confirmAction(message, {
+                    choiceLabel: t(locale, 'reservationWarehouse'),
+                    choicePlaceholder: t(locale, 'selectWarehouse'),
+                    choices: warehouses.map((warehouse) => ({ value: warehouse.id, label: `${warehouse.code} · ${warehouse.name}` })),
+                });
+            if (!confirmed) return;
+            const { data } = await window.axios.post(`${apiBase('orders')}/${order.id}/confirm`, { warehouse_id: onlyWarehouse?.id || Number(confirmed) });
             setViewing((current) => current?.order?.id === order.id ? { ...current, order: data.data.order } : current);
             setState((current) => ({ ...current, items: current.items.map((item) => item.id === order.id ? { ...item, ...data.data.order } : item), summary: { ...current.summary, pending_count: Math.max(0, Number(current.summary.pending_count || 0) - (order.status === 'pending' ? 1 : 0)), ready_count: Number(current.summary.ready_count || 0) + (order.status === 'pending' ? 1 : 0) } }));
         } catch (error) {

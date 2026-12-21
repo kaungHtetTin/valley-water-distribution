@@ -77,13 +77,22 @@ class InventoryService
         return [$movement, $balance->refresh()];
     }
 
-    public function assertUnreservedStock(StockBalance $balance, float $quantity, array $excludedDeliveryIds = []): void
+    public function assertWarehouseCanReserve(int $warehouseId, array $quantities, array $excludedDeliveryIds = [], array $excludedOrderIds = []): void
     {
-        $reserved = StockReservation::lockedQuantity($balance->warehouse_id, $balance->product_id, $excludedDeliveryIds);
+        ksort($quantities, SORT_NUMERIC);
+        foreach ($quantities as $productId => $quantity) {
+            $balance = $this->balanceFor($warehouseId, (int) $productId);
+            $this->assertUnreservedStock($balance, (float) $quantity, $excludedDeliveryIds, $excludedOrderIds);
+        }
+    }
+
+    public function assertUnreservedStock(StockBalance $balance, float $quantity, array $excludedDeliveryIds = [], array $excludedOrderIds = []): void
+    {
+        $reserved = StockReservation::lockedQuantity($balance->warehouse_id, $balance->product_id, $excludedDeliveryIds, $excludedOrderIds);
         abort_if(
             round((float) $balance->quantity - $reserved - $quantity, 2) < 0,
             409,
-            'Insufficient available stock for product '.$balance->product_id.' in warehouse '.$balance->warehouse_id.'. Some stock may be reserved for other deliveries.'
+            'Insufficient available stock for product '.$balance->product_id.' in warehouse '.$balance->warehouse_id.'. Some stock may be reserved for other orders or deliveries.'
         );
     }
 

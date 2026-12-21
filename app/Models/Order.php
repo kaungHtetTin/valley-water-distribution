@@ -10,6 +10,7 @@ class Order extends Model
         'code',
         'original_order_id',
         'return_warehouse_id',
+        'reservation_warehouse_id',
         'customer_id',
         'area_id',
         'route_id',
