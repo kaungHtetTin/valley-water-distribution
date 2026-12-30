@@ -11,6 +11,35 @@ class PhaseFiveStockTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_stock_receipts_filter_includes_both_date_boundaries(): void
+    {
+        $this->seed([\Database\Seeders\SetupSeeder::class, \Database\Seeders\DemoSeeder::class]);
+        $this->actingAs(User::where('email', 'owner@valley.test')->firstOrFail());
+
+        $warehouse = DB::table('warehouses')->where('code', 'WH-TGI')->value('id');
+        $product = DB::table('products')->where('sku', 'VAL-5G')->value('id');
+        foreach (['2026-10-07' => 1, '2026-10-08' => 2, '2026-10-09' => 3, '2026-10-10' => 4] as $date => $quantity) {
+            $this->postJson('/api/stock/receipts', [
+                'movement_type' => 'opening', 'warehouse_id' => $warehouse, 'movement_date' => $date,
+                'reference_code' => 'RANGE-CHECK',
+                'items' => [['product_id' => $product, 'quantity' => $quantity, 'unit_cost' => 100]],
+            ])->assertCreated();
+        }
+
+        $url = '/api/stock/receipts?search=RANGE-CHECK';
+        $this->getJson($url.'&date_from=2026-10-08&date_to=2026-10-09')
+            ->assertOk()
+            ->assertJsonPath('data.meta.total', 2)
+            ->assertJsonPath('data.items.0.movement_date', '2026-10-09')
+            ->assertJsonPath('data.items.1.movement_date', '2026-10-08')
+            ->assertJsonPath('data.summary.in_quantity', 5)
+            ->assertJsonPath('data.summary.stock_value', 500);
+        $this->getJson($url.'&date_from=2026-10-09')->assertOk()->assertJsonPath('data.summary.in_quantity', 7);
+        $this->getJson($url.'&date_to=2026-10-08')->assertOk()->assertJsonPath('data.summary.in_quantity', 3);
+        $this->getJson($url.'&date=2026-10-08')->assertOk()->assertJsonPath('data.summary.in_quantity', 2);
+        $this->getJson($url.'&date_from=2026-10-09&date_to=2026-10-08')->assertUnprocessable()->assertJsonValidationErrors('date_to');
+    }
+
     public function test_office_can_receive_stock_and_see_balance()
     {
         $this->seed();

@@ -163,9 +163,15 @@ class StockController extends Controller
     {
         $this->authorizePermission($request, self::VIEW_PERMISSION);
 
+        $dates = $request->validate([
+            'date_from' => ['nullable', 'date_format:Y-m-d'],
+            'date_to' => ['nullable', 'date_format:Y-m-d', Rule::when($request->filled('date_from'), 'after_or_equal:date_from')],
+        ]);
         $query = $this->movementQuery()
             ->whereIn('stock_movements.movement_type', ['opening', 'receive'])
-            ->whereNotNull('stock_movements.document_code');
+            ->whereNotNull('stock_movements.document_code')
+            ->when($dates['date_from'] ?? null, fn ($query, $date) => $query->whereDate('stock_movements.movement_date', '>=', $date))
+            ->when($dates['date_to'] ?? null, fn ($query, $date) => $query->whereDate('stock_movements.movement_date', '<=', $date));
 
         if ($request->filled('warehouse_id')) {
             $query->where('stock_movements.warehouse_id', $request->query('warehouse_id'));

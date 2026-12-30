@@ -49,6 +49,7 @@ const copy = {
         date: 'Date',
         dateFrom: 'From',
         dateTo: 'To',
+        invalidDateRange: 'The end date must be on or after the start date.',
         destination: 'Destination',
         emptyBalances: 'No stock balances match this view.',
         emptyCard: 'Select a product to view its stock card.',
@@ -162,7 +163,7 @@ const copy = {
         recordReceive: 'Record receipt',
         optional: 'Optional',
     },
-    my: { availableStock: 'ရနိုင်သော', reservedStock: 'ကြိုတင်ထားသော' },
+    my: { availableStock: 'ရနိုင်သော', reservedStock: 'ကြိုတင်ထားသော', dateFrom: 'ရက်စွဲမှ', dateTo: 'ရက်စွဲအထိ', invalidDateRange: 'ပြီးဆုံးရက်သည် စတင်ရက်နှင့် တူညီရမည် သို့မဟုတ် နောက်ကျရမည်။' },
 };
 
 const blankForm = { movement_type: 'receive', supplier_id: '', warehouse_id: '', product_id: '', movement_date: businessToday(), quantity: 1, unit_cost: '', settlement_method: 'credit', payment_terms_days: 30, due_date: '', reference_code: '', notes: '', items: [] };
@@ -291,7 +292,7 @@ function printStockDocument(type, documentCode) {
 export function StockReceiveScreen({ locale, canManage = false, mode = 'receive', receiveForm = false, onNavigate }) {
     const movementConfig = movementModeConfig[mode] || movementModeConfig.receive;
     const [meta, setMeta] = useState({ loading: true, warehouses: [], products: [], suppliers: [], error: '' });
-    const [filters, setFilters] = usePageState('phaseFive:filters:1', { search: '', warehouse_id: '', product_id: '', supplier_id: '', type: movementConfig.fixedType || '', date: '' });
+    const [filters, setFilters] = usePageState('phaseFive:filters:1', { search: '', warehouse_id: '', product_id: '', supplier_id: '', type: movementConfig.fixedType || '', date: '', date_from: '', date_to: '' });
     const [state, setState] = useState({ loading: true, items: [], summary: {}, pageMeta: {}, error: '' });
     const [page, setPage] = usePageState('phaseFive:page:2', 1);
     const [refreshKey, setRefreshKey] = useState(0);
@@ -307,6 +308,9 @@ export function StockReceiveScreen({ locale, canManage = false, mode = 'receive'
     const [wizardStep, setWizardStep] = useState(0);
     const [productSearch, setProductSearch] = useState('');
     const isSeparateReceiveForm = mode === 'receive' && receiveForm;
+    const dateFrom = mode === 'receive' ? (filters.date_from ?? filters.date ?? '') : '';
+    const dateTo = mode === 'receive' ? (filters.date_to ?? filters.date ?? '') : '';
+    const invalidDateRange = Boolean(dateFrom && dateTo && dateTo < dateFrom);
 
     useEffect(() => {
         let mounted = true;
@@ -318,6 +322,7 @@ export function StockReceiveScreen({ locale, canManage = false, mode = 'receive'
     }, []);
 
     useEffect(() => {
+        if (invalidDateRange) return;
         let mounted = true;
         setState((current) => ({ ...current, loading: true, error: '' }));
         const timer = window.setTimeout(() => {
@@ -329,7 +334,9 @@ export function StockReceiveScreen({ locale, canManage = false, mode = 'receive'
                     supplier_id: filters.supplier_id || undefined,
                     type: movementConfig.fixedType || filters.type || undefined,
                     type_group: !filters.type ? movementConfig.typeGroup || undefined : undefined,
-                    date: filters.date || undefined,
+                    date: mode !== 'receive' ? filters.date || undefined : undefined,
+                    date_from: dateFrom || undefined,
+                    date_to: dateTo || undefined,
                     page,
                     per_page: 20,
                 },
@@ -340,11 +347,11 @@ export function StockReceiveScreen({ locale, canManage = false, mode = 'receive'
         }, 220);
 
         return () => { mounted = false; window.clearTimeout(timer); };
-    }, [filters, page, refreshKey, movementConfig.fixedType, mode]);
+    }, [filters, page, refreshKey, movementConfig.fixedType, mode, dateFrom, dateTo, invalidDateRange]);
 
     useUpdateEffect(() => {
         setPage(1);
-    }, [filters.search, filters.warehouse_id, filters.product_id, filters.supplier_id, filters.type, filters.date]);
+    }, [filters.search, filters.warehouse_id, filters.product_id, filters.supplier_id, filters.type, filters.date, dateFrom, dateTo]);
 
     const loadReceipt = async (code, edit = false) => {
         setReceiptBusy(true);
@@ -576,11 +583,16 @@ export function StockReceiveScreen({ locale, canManage = false, mode = 'receive'
                         <option value="">{t(locale, 'movementType')}</option>
                         {movementConfig.filterTypes.map((type) => <option value={type} key={type}>{t(locale, type)}</option>)}
                     </select>
-                    <label className="date-filter"><CalendarDays size={14} /><input type="date" value={filters.date} onChange={(event) => setFilters((current) => ({ ...current, date: event.target.value }))} /></label>
+                    {isReceiveWizard ? <>
+                        <label className="date-filter"><span>{t(locale, 'dateFrom')}</span><input type="date" value={dateFrom} max={dateTo || undefined} aria-invalid={invalidDateRange} onChange={(event) => setFilters((current) => ({ ...current, date_from: event.target.value }))} /></label>
+                        <label className="date-filter"><span>{t(locale, 'dateTo')}</span><input type="date" value={dateTo} min={dateFrom || undefined} aria-invalid={invalidDateRange} onChange={(event) => setFilters((current) => ({ ...current, date_to: event.target.value }))} /></label>
+                    </> : <label className="date-filter"><CalendarDays size={14} /><input type="date" value={filters.date} onChange={(event) => setFilters((current) => ({ ...current, date: event.target.value }))} /></label>}
                     <button className="button" type="button" onClick={() => setRefreshKey((value) => value + 1)}><RefreshCw size={15} />{t(locale, 'refresh')}</button>
                 </FilterToolbar>
 
-                {state.loading ? (
+                {invalidDateRange ? (
+                    <WorkspaceState icon={CalendarDays} title={t(locale, 'invalidDateRange')} />
+                ) : state.loading ? (
                     <WorkspaceState icon={RefreshCw} title={t(locale, movementConfig.loading)} loading />
                 ) : state.error ? (
                     <WorkspaceState icon={RefreshCw} title={state.error} action={() => setRefreshKey((value) => value + 1)} actionLabel={t(locale, 'retry')} />
