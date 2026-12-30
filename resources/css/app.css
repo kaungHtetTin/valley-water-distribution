@@ -17532,9 +17532,27 @@ body.filter-drawer-open::after {
         border-color: var(--office-focus);
     }
 
-    .app-root[data-app='office'] :is(button, a, input, select, textarea, [tabindex]):focus-visible {
+    .app-root[data-app='office'] :is(button, a, input:is([type='checkbox'], [type='radio'], [type='range'], [type='file']), [tabindex]:not(input, select, textarea)):focus-visible {
         outline: 2px solid var(--office-focus);
         outline-offset: 2px;
+    }
+
+    /* A single inset focus edge keeps the control dimensions and avoids stacking rings. */
+    .app-root[data-app='office'] :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='hidden']), select, textarea):focus,
+    .app-root[data-app='office'] :is(.master-search, .shell-search-control, .date-filter, .customer-combobox-input,
+        .kpi-target-money, .cash-handover-money-input, .supervisor-team-search):focus-within {
+        border-color: var(--office-focus);
+        outline: 2px solid var(--office-focus);
+        outline-offset: -2px;
+        box-shadow: none;
+    }
+
+    /* Composite controls draw their focus edge on the wrapper. */
+    .app-root[data-app='office'] :is(.master-search, .shell-search-control, .date-filter, .customer-combobox-input,
+        .kpi-target-money, .cash-handover-money-input, .supervisor-team-search) > :is(input, select):focus {
+        border-color: transparent;
+        outline: none;
+        box-shadow: none;
     }
 
     .app-root[data-app='office'] :is(.status, .phase10-live, .sidebar-nav .nav-alert-badge) {
