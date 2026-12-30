@@ -17403,3 +17403,168 @@ body.filter-drawer-open::after {
     background: var(--color-surface);
     color: inherit;
 }
+
+/* Office component finish. Keep the compact sizing rules above shared and intact. */
+@media screen {
+    .app-root[data-app='office'] {
+        --radius-sm: 2px;
+        --radius-md: 3px;
+        --radius-lg: 4px;
+        --radius-control: var(--radius-sm);
+        --color-bg: #edf1f5;
+        --color-surface: #fff;
+        --color-soft: #f0f4f8;
+        --color-text: #162437;
+        --color-muted: #53657b;
+        --color-border: #d5dee8;
+        --shadow: 0 1px 2px rgb(24 42 64 / 7%);
+        --shadow-sm: var(--shadow);
+        --shadow-lg: 0 12px 32px rgb(17 33 53 / 18%);
+        --office-table-head: #e7edf4;
+        --office-table-stripe: #f7f9fc;
+        --office-sidebar: #17273a;
+        --office-sidebar-text: #f3f8fc;
+        --office-sidebar-muted: #afc2d4;
+        --office-sidebar-accent: #9fe1ec;
+        --office-action: color-mix(in srgb, var(--color-primary) 73%, #102235);
+        --office-focus: color-mix(in srgb, var(--color-primary) 80%, var(--color-text));
+        --office-info: #245f98;
+    }
+
+    .app-root[data-app='office'][data-theme='dark'] {
+        --color-bg: #101720;
+        --color-surface: #192431;
+        --color-soft: #202e3e;
+        --color-text: #edf5fc;
+        --color-muted: #aabbcf;
+        --color-border: #36475b;
+        --color-success: #78d6a6;
+        --color-warning: #f1bc60;
+        --color-danger: #ff9698;
+        --shadow: 0 1px 2px rgb(0 0 0 / 23%);
+        --shadow-lg: 0 14px 32px rgb(0 0 0 / 38%);
+        --office-table-head: #223245;
+        --office-table-stripe: #1c2938;
+        --office-sidebar: #101c2a;
+        --office-action: color-mix(in srgb, var(--color-primary) 69%, #071621);
+        --office-focus: color-mix(in srgb, var(--color-primary) 49%, var(--color-text));
+        --office-info: #8cc6fe;
+    }
+
+    .app-root[data-app='office'] .sidebar {
+        background: var(--office-sidebar);
+        border-color: color-mix(in srgb, var(--office-sidebar-muted) 25%, var(--office-sidebar));
+        color: var(--office-sidebar-text);
+        --color-muted: var(--office-sidebar-muted);
+    }
+
+    .app-root[data-app='office'] .sidebar .nav-item {
+        border-radius: var(--radius-sm);
+    }
+
+    .app-root[data-app='office'] .sidebar .nav-item:is(:hover, :focus-visible, .is-active) {
+        background: color-mix(in srgb, var(--office-sidebar-accent) 13%, var(--office-sidebar));
+        color: var(--office-sidebar-text);
+    }
+
+    .app-root[data-app='office'] .sidebar .nav-item.is-active {
+        box-shadow: inset 2px 0 var(--office-sidebar-accent);
+        color: var(--office-sidebar-accent);
+    }
+
+    .app-root[data-app='office'] .topbar {
+        background: var(--color-surface);
+        box-shadow: var(--shadow-sm);
+    }
+
+    .app-root[data-app='office'] :is(.panel, .master-panel, .detail-panel, .metric, .phase10-panel,
+        .phase10-metric, .login-card, .master-dialog, .record-drawer, .action-alert-popover, .profile-dropdown) {
+        border-radius: var(--radius-lg);
+    }
+
+    .app-root[data-app='office'] :is(.master-dialog, .record-drawer, .action-alert-popover, .profile-dropdown) {
+        box-shadow: var(--shadow-lg);
+    }
+
+    .app-root[data-app='office'] :is(.master-panel-heading, .report-panel-heading,
+        .profit-period-detail > header, .profit-category-detail > header, .master-dialog > header, .record-drawer > header) {
+        background: color-mix(in srgb, var(--color-soft) 64%, var(--color-surface));
+    }
+
+    .app-root[data-app='office'] :is(.metric > svg, .metric > span > svg, .phase10-metric-icon, .brand-mark) {
+        border-radius: var(--radius-md);
+    }
+
+    .app-root[data-app='office'] :is(.metric > svg, .metric > span > svg) {
+        background: var(--color-primary-soft);
+        color: var(--office-focus);
+    }
+
+    .app-root[data-app='office'] :is(.button, .icon-button, .pagination-button, .profile-trigger,
+        .segmented, .segmented > button, .phase10-kpi-tabs > button, .row-actions > button,
+        .master-search, .shell-search-control, .date-filter,
+        input:not([type='radio'], [type='checkbox'], [type='range'], [type='hidden']), select, textarea) {
+        border-radius: var(--radius-control);
+    }
+
+    .app-root[data-app='office'] .button.primary {
+        background: var(--office-action);
+        border-color: var(--office-action);
+        color: #fff;
+    }
+
+    .app-root[data-app='office'] .button.primary:hover:not(:disabled) {
+        background: color-mix(in srgb, var(--office-action) 85%, #08121f);
+    }
+
+    .app-root[data-app='office'] :is(.customer-history-tabs, .status-tabs, .phase10-kpi-tabs, .segmented) > button:is(.is-active, .is-selected, [aria-selected='true']) {
+        border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+        background-color: var(--color-primary-soft);
+        color: var(--office-focus);
+    }
+
+    .app-root[data-app='office'][data-theme='dark'] :is(.eyebrow, .text-link, .time-link) {
+        color: var(--office-focus);
+    }
+
+    .app-root[data-app='office'] :is(.button:not(.primary, .danger, .danger-text), .icon-button:not(.danger), .row-actions > button:not(.danger), .pagination-button):hover:not(:disabled) {
+        background: var(--color-primary-soft);
+        border-color: var(--office-focus);
+    }
+
+    .app-root[data-app='office'] :is(button, a, input, select, textarea, [tabindex]):focus-visible {
+        outline: 2px solid var(--office-focus);
+        outline-offset: 2px;
+    }
+
+    .app-root[data-app='office'] :is(.status, .phase10-live, .sidebar-nav .nav-alert-badge) {
+        border-radius: var(--radius-sm);
+    }
+
+    .app-root[data-app='office'] .status::before { border-radius: 1px; }
+    .app-root[data-app='office'] .status.success { color: var(--color-success); }
+    .app-root[data-app='office'] .status.warning { color: var(--color-warning); }
+    .app-root[data-app='office'] .status.neutral { color: var(--color-muted); }
+    .app-root[data-app='office'] .status.info { color: var(--office-info); }
+    .app-root[data-app='office'] .sidebar-nav .nav-alert-badge { background: #a12d3b; }
+
+    .app-root[data-app='office'] :is(.master-table, .phase10-table-panel table) > thead > tr > th {
+        background: var(--office-table-head);
+        color: var(--color-text);
+    }
+
+    .app-root[data-app='office'] .master-table > tbody > :where(tr:nth-child(even):not(:hover)) > :where(th, td):not(.table-actions-cell, .stock-balance-total) {
+        background-color: var(--office-table-stripe);
+    }
+
+    .app-root[data-app='office'] .master-table > tfoot > tr > :is(th, td),
+    .app-root[data-app='office'] .master-pagination {
+        background-color: var(--color-soft);
+    }
+
+    .app-root[data-app='office'] .profit-detail-table :is(thead, tbody, tfoot) > tr > :last-child {
+        background-color: color-mix(in srgb, var(--color-primary) 12%, var(--color-surface));
+        box-shadow: inset 1px 0 var(--color-border);
+        color: var(--color-text);
+    }
+}
