@@ -89,6 +89,15 @@ class PhaseOneMasterDataTest extends TestCase
 
         $logoPath = $response->json('data.company.logo_path');
         Storage::disk('public')->assertExists($logoPath);
+        $logoUrl = route('company-logo', ['filename' => basename($logoPath)]);
+        $response->assertJsonPath('data.company.logo_url', $logoUrl);
+        $this->getJson('/api/settings/company')->assertOk()->assertJsonPath('data.company.logo_url', $logoUrl);
+        $this->get($logoUrl)->assertOk()->assertHeader('Content-Type', 'image/png');
+
+        Storage::disk('public')->put('branding/other.png', Storage::disk('public')->get($logoPath));
+        $this->get(route('company-logo', ['filename' => 'other.png']))->assertNotFound();
+        Storage::disk('public')->delete($logoPath);
+        $this->get($logoUrl)->assertNotFound();
     }
 
     public function test_empty_active_filter_does_not_hide_seeded_master_data()

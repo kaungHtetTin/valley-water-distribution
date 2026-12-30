@@ -25,7 +25,7 @@ class Company extends Model
 
     public function getLogoUrlAttribute(): ?string
     {
-        return $this->logo_path ? asset('storage/'.$this->logo_path) : null;
+        return $this->logo_path ? route('company-logo', ['filename' => basename($this->logo_path)]) : null;
     }
 
     public function getDefaultBaseSalariesAttribute($value): array

@@ -22,6 +22,7 @@ use App\Http\Controllers\Api\SupervisorMobileController;
 use App\Http\Controllers\Api\UatController;
 use App\Http\Controllers\Api\VehicleCostController;
 use App\Http\Controllers\Auth\AppAuthController;
+use App\Http\Controllers\CompanyLogoController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\ProfilePhotoController;
 use App\Http\Middleware\EnsureActiveAccount;
@@ -56,6 +57,9 @@ Route::get('/uploads/profile-photos/{filename}', ProfilePhotoController::class)
     ->middleware('auth')
     ->where('filename', '[A-Za-z0-9-]+\.(?:jpg|jpeg|png|webp)')
     ->name('profile-photo');
+Route::get('/uploads/branding/{filename}', CompanyLogoController::class)
+    ->where('filename', '[A-Za-z0-9_-]+\.(?:jpg|jpeg|png|webp|svg)')
+    ->name('company-logo');
 
 Route::prefix('api/auth')->group(function () {
     Route::get('/csrf', [AppAuthController::class, 'csrf']);
