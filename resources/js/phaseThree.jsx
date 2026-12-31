@@ -1,7 +1,7 @@
 import { employeeTypes, employeeTypeLabels } from './employeeTypes';
 import { FilterToolbar } from './ui/FilterToolbar';
 import { formatDateTime as uiDateTime, currentLocale, TIME_ZONE, businessToday, formatMoney as uiMoney } from './ui/format.js';
-import { confirmAction, requestText } from './ui/ConfirmDialog';
+import { confirmAction } from './ui/ConfirmDialog';
 import { usePageState } from './ui/usePageState';
 import { AlertCircle, BadgeCheck, CalendarDays, CircleDollarSign, Download, Pencil, Plus, Printer, RefreshCw, Save, Search, Trash2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -36,6 +36,7 @@ const copy = {
         empty: 'No payroll drafts match this view.',
         emptyAdjustments: 'No payroll adjustments match this view.',
         generateDraft: 'Generate draft',
+        generatePayroll: 'Generate payroll draft',
         grossPay: 'Gross pay',
         adjustment: 'Adjustment',
         adjustmentHint: 'Advances, allowances, incentives, and OT used by payroll drafts.',
@@ -47,14 +48,15 @@ const copy = {
         loading: 'Loading payrolls',
         notes: 'Notes',
         month: 'Month',
+        payrollMonth: 'Payroll month',
         year: 'Year',
         netPay: 'Net pay',
         ot: 'OT',
         paid: 'Paid',
         paidAt: 'Paid at',
+        paymentDate: 'Payment date',
         paymentReference: 'Payment reference',
-        paymentReferencePrompt: 'Optional payment reference',
-        payConfirm: 'Mark this payroll as paid?',
+        markPaid: 'Mark as paid',
         payroll: 'Payroll',
         payrollHint: 'Monthly salary draft from employees and attendance totals.',
         period: 'Period',
@@ -63,6 +65,7 @@ const copy = {
         records: 'Records',
         refresh: 'Refresh',
         retry: 'Retry',
+        requestFailed: 'The payroll request could not be completed.',
         save: 'Save changes',
         searchPayroll: 'Search payroll code',
         searchAdjustments: 'Search employee or title',
@@ -78,7 +81,11 @@ const copy = {
         emptySalary: 'No paid salary records match this view.',
         void: 'Void',
     },
-    my: {},
+    my: {
+        payrollMonth: 'လစာတွက်မည့်လ', paymentDate: 'ငွေပေးချေသည့်ရက်',
+        generatePayroll: 'လစာမူကြမ်း ထုတ်ရန်', markPaid: 'ငွေပေးပြီးအဖြစ် မှတ်ရန်',
+        paymentReference: 'ငွေပေးချေမှု ရည်ညွှန်းချက်', requestFailed: 'လစာစာရင်းကို ဆောင်ရွက်၍ မရပါ။',
+    },
 };
 
 function t(locale, key) {
@@ -92,7 +99,7 @@ const payrollMonthOptions = [
 ];
 const payrollYearOptions = Array.from({ length: new Date().getFullYear() - 2019 }, (_, index) => String(new Date().getFullYear() - index));
 
-function PayrollMonthSelectors({ value, onChange, locale, allowEmpty = false }) {
+function PayrollMonthSelectors({ value, onChange, locale, allowEmpty = false, disabled = false, monthLabel = t(locale, 'month') }) {
     const current = businessToday().slice(0, 7);
     const year = value?.slice(0, 4) || '';
     const month = value?.slice(5, 7) || '';
@@ -100,8 +107,8 @@ function PayrollMonthSelectors({ value, onChange, locale, allowEmpty = false }) 
     const changeMonth = (nextMonth) => onChange(nextMonth ? `${year || current.slice(0, 4)}-${nextMonth}` : '');
 
     return <>
-        <label className="payroll-month-selector"><span>{t(locale, 'year')}</span><select aria-label={t(locale, 'year')} value={year} onChange={(event) => changeYear(event.target.value)}>{allowEmpty && <option value="">All years</option>}{payrollYearOptions.map((option) => <option value={option} key={option}>{option}</option>)}</select></label>
-        <label className="payroll-month-selector"><span>{t(locale, 'month')}</span><select aria-label={t(locale, 'month')} value={month} onChange={(event) => changeMonth(event.target.value)}>{allowEmpty && <option value="">All months</option>}{payrollMonthOptions.map(([option, label]) => <option value={option} key={option}>{label}</option>)}</select></label>
+        <label className="payroll-month-selector"><span>{t(locale, 'year')}</span><select aria-label={t(locale, 'year')} value={year} disabled={disabled} onChange={(event) => changeYear(event.target.value)}>{allowEmpty && <option value="">All years</option>}{payrollYearOptions.map((option) => <option value={option} key={option}>{option}</option>)}</select></label>
+        <label className="payroll-month-selector"><span>{monthLabel}</span><select aria-label={monthLabel} value={month} disabled={disabled} onChange={(event) => changeMonth(event.target.value)}>{allowEmpty && <option value="">All months</option>}{payrollMonthOptions.map(([option, label]) => <option value={option} key={option}>{label}</option>)}</select></label>
     </>;
 }
 
@@ -114,12 +121,46 @@ function requestMessage(error, locale, fallbackKey = 'loading') {
     return locale === 'my' ? t(locale, fallbackKey) : error.response?.data?.message || t(locale, fallbackKey);
 }
 
+function payrollMonthName(value) {
+    return value ? new Intl.DateTimeFormat(currentLocale(), { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${value}-01T00:00:00Z`)) : '';
+}
+
+function PayrollActionDialog({ dialog, locale, busy, error, onChange, onClose, onSubmit }) {
+    const isPayment = Boolean(dialog.payroll);
+    const title = t(locale, isPayment ? 'markPaid' : 'generatePayroll');
+
+    return <div className="modal-backdrop">
+        <form className="master-dialog" role="dialog" aria-modal="true" aria-labelledby="payroll-action-title" onSubmit={onSubmit}>
+            <header><h2 id="payroll-action-title">{title}</h2><button className="icon-button" type="button" aria-label={t(locale, 'cancel')} disabled={busy} onClick={onClose}><X size={16} /></button></header>
+            <div className="master-form-body">
+                {isPayment && <p className="muted">{t(locale, 'payrollMonth')} <strong>{payrollMonthName(dialog.payroll.month)}</strong> · {dialog.payroll.code} · {money(dialog.payroll.total_net)}</p>}
+                <div className="master-form-grid">
+                    {isPayment ? <>
+                        <label className="master-field"><span>{t(locale, 'paymentDate')}</span><input type="date" value={dialog.payment_date} required disabled={busy} onChange={(event) => onChange({ payment_date: event.target.value })} /></label>
+                        <label className="master-field"><span>{t(locale, 'paymentReference')}</span><input value={dialog.payment_reference} maxLength={150} disabled={busy} onChange={(event) => onChange({ payment_reference: event.target.value })} /></label>
+                    </> : <>
+                        <PayrollMonthSelectors value={dialog.month} locale={locale} monthLabel={t(locale, 'payrollMonth')} disabled={busy} onChange={(month) => onChange({ month })} />
+                        <label className="master-field wide"><span>{t(locale, 'employeeType')}</span><select aria-label={t(locale, 'employeeType')} value={dialog.employee_type} disabled={busy} onChange={(event) => onChange({ employee_type: event.target.value })}>
+                            <option value="">{t(locale, 'allEmployeeTypes')}</option>
+                            {employeeTypes.map((type) => <option value={type} key={type}>{titleCase(type)}</option>)}
+                        </select></label>
+                    </>}
+                </div>
+                {error && <div className="inline-error" role="alert"><AlertCircle size={15} />{error}</div>}
+            </div>
+            <footer><button className="button" type="button" disabled={busy} onClick={onClose}>{t(locale, 'cancel')}</button><button className="button primary" type="submit" disabled={busy}>{title}</button></footer>
+        </form>
+    </div>;
+}
+
 export function PayrollDraftsScreen({ locale, canPrepare = false, canApprove = false, canPay = false, detailId = null, onNavigate }) {
     const currentMonth = businessToday().slice(0, 7);
     const [filters, setFilters] = usePageState('phaseThree:filters:1', { month: currentMonth, status: '', employee_type: '' });
     const [state, setState] = useState({ loading: true, items: [], meta: {}, error: '' });
     const [viewing, setViewing] = useState(null);
     const [generating, setGenerating] = useState(false);
+    const [dialog, setDialog] = useState(null);
+    const [dialogError, setDialogError] = useState('');
     const [processingId, setProcessingId] = useState(null);
     const [refreshKey, setRefreshKey] = useState(0);
     const listPath = `${window.ValleyRuntime?.routes?.office || '/office'}/payroll/drafts`;
@@ -147,49 +188,63 @@ export function PayrollDraftsScreen({ locale, canPrepare = false, canApprove = f
     }, [filters, locale, refreshKey]);
 
     const generate = async () => {
-        if (!canPrepare) return;
+        if (!canPrepare || generating) return;
         setGenerating(true);
-        setState((current) => ({ ...current, error: '' }));
+        setDialogError('');
         try {
             const { data } = await window.axios.post(`${apiBase('payrolls')}/generate`, {
-                month: filters.month,
-                employee_type: filters.employee_type || null,
+                month: dialog.month,
+                employee_type: dialog.employee_type || null,
             });
             setViewing(data.data);
-            setState((current) => { const item = data.data.payroll; const exists = current.items.some((row) => row.id === item.id); return { ...current, items: exists ? current.items.map((row) => row.id === item.id ? { ...row, ...item } : row) : [{ ...item, items_count: data.data.items?.length || 0 }, ...current.items] }; });
+            setFilters({ month: dialog.month, employee_type: dialog.employee_type, status: '' });
+            setRefreshKey((key) => key + 1);
+            setDialog(null);
             onNavigate?.(`${listPath}/${data.data.payroll.id}`);
         } catch (error) {
-            setState((current) => ({ ...current, error: requestMessage(error, locale) }));
+            setDialogError(error.response?.data?.message || t(locale, 'requestFailed'));
         } finally {
             setGenerating(false);
         }
     };
 
-    const transitionPayroll = async (payroll, action) => {
-        if (!(action === 'approve' ? canApprove : canPay) || processingId) return;
-
-        if (action === 'approve' && !await confirmAction(t(locale, 'approveConfirm'))) return;
-        if (action === 'mark-paid' && !await confirmAction(t(locale, 'payConfirm'))) return;
-
-        const paymentReference = action === 'mark-paid'
-            ? await requestText(t(locale, 'paymentReferencePrompt'), payroll.payment_reference || '')
-            : undefined;
-
-        if (paymentReference === null) return;
+    const transitionPayroll = async (payroll, payment = null) => {
+        if (!(payment ? canPay : canApprove) || processingId) return;
+        if (!payment && !await confirmAction(`${t(locale, 'approveConfirm')} ${payrollMonthName(payroll.month)} · ${payroll.code}`)) return;
 
         setProcessingId(payroll.id);
         setState((current) => ({ ...current, error: '' }));
+        setDialogError('');
         try {
-            const { data } = await window.axios.post(`${apiBase('payrolls')}/${payroll.id}/${action}`, action === 'mark-paid' ? { payment_reference: paymentReference || null } : {});
+            const { data } = await window.axios.post(`${apiBase('payrolls')}/${payroll.id}/${payment ? 'mark-paid' : 'approve'}`, payment || {});
             const nextPayroll = data.data.payroll;
             setViewing((current) => current?.payroll?.id === payroll.id ? { payroll: nextPayroll, items: null } : current);
             setState((current) => ({ ...current, items: current.items.map((item) => item.id === payroll.id ? { ...item, ...nextPayroll } : item) }));
+            if (payment) setDialog(null);
         } catch (error) {
-            setState((current) => ({ ...current, error: requestMessage(error, locale) }));
+            const message = error.response?.data?.message || t(locale, 'requestFailed');
+            if (payment) setDialogError(message);
+            else setState((current) => ({ ...current, error: message }));
         } finally {
             setProcessingId(null);
         }
     };
+
+    const startGeneration = () => {
+        setDialogError('');
+        setDialog({ month: filters.month || currentMonth, employee_type: filters.employee_type || '' });
+    };
+    const startPayment = (payroll) => {
+        setDialogError('');
+        setDialog({ payroll, payment_date: businessToday(), payment_reference: payroll.payment_reference || '' });
+    };
+    const payrollDialog = dialog && <PayrollActionDialog dialog={dialog} locale={locale} busy={generating || Boolean(processingId)} error={dialogError}
+        onChange={(changes) => { setDialogError(''); setDialog((current) => ({ ...current, ...changes })); }}
+        onClose={() => setDialog(null)} onSubmit={(event) => {
+            event.preventDefault();
+            if (dialog.payroll) transitionPayroll(dialog.payroll, { payment_date: dialog.payment_date, payment_reference: dialog.payment_reference || null });
+            else generate();
+        }} />;
 
     const deletePayroll = async (payroll) => {
         if (!canPrepare || processingId || payroll.status !== 'draft') return;
@@ -217,7 +272,7 @@ export function PayrollDraftsScreen({ locale, canPrepare = false, canApprove = f
     }), { employees: 0, gross: 0, deductions: 0, net: 0 });
     const showPayrollActions = state.items.some((payroll) => (payroll.status === 'draft' && (canPrepare || canApprove)) || (payroll.status === 'approved' && canPay));
 
-    if (detailId && viewing) return <PayrollDetailPage viewing={viewing} locale={locale} canPrepare={canPrepare} canApprove={canApprove} canPay={canPay} processingId={processingId} operationError={state.error} onApprove={(payroll) => transitionPayroll(payroll, 'approve')} onMarkPaid={(payroll) => transitionPayroll(payroll, 'mark-paid')} onDelete={deletePayroll} onClose={() => onNavigate?.(listPath)} />;
+    if (detailId && viewing) return <><PayrollDetailPage viewing={viewing} locale={locale} canPrepare={canPrepare} canApprove={canApprove} canPay={canPay} processingId={processingId} operationError={state.error} onApprove={transitionPayroll} onMarkPaid={startPayment} onDelete={deletePayroll} onClose={() => onNavigate?.(listPath)} />{payrollDialog}</>;
 
     return (
         <section className="master-workspace payroll-workspace">
@@ -227,7 +282,7 @@ export function PayrollDraftsScreen({ locale, canPrepare = false, canApprove = f
                     <h1>{t(locale, 'payroll')}</h1>
                     <span className="muted">{t(locale, 'payrollHint')}</span>
                 </div>
-                <ShellPageActions>{canPrepare && <button className="button primary" type="button" disabled={generating} onClick={generate}><Plus size={16} /> {t(locale, 'generateDraft')}</button>}</ShellPageActions>
+                <ShellPageActions>{canPrepare && <button className="button primary" type="button" disabled={generating} onClick={startGeneration}><Plus size={16} /> {t(locale, 'generateDraft')}</button>}</ShellPageActions>
             </div>
 
             <div className="metrics payroll-metrics">
@@ -239,7 +294,7 @@ export function PayrollDraftsScreen({ locale, canPrepare = false, canApprove = f
 
             <div className="master-panel">
                 <FilterToolbar as="div" className="master-toolbar payroll-toolbar">
-                    <PayrollMonthSelectors value={filters.month} locale={locale} onChange={(month) => setFilters((current) => ({ ...current, month }))} />
+                    <PayrollMonthSelectors value={filters.month} locale={locale} monthLabel={t(locale, 'payrollMonth')} onChange={(month) => setFilters((current) => ({ ...current, month }))} />
                     <select aria-label={t(locale, 'employeeType')} value={filters.employee_type} onChange={(event) => setFilters((current) => ({ ...current, employee_type: event.target.value }))}>
                         <option value="">{t(locale, 'allEmployeeTypes')}</option>
                         {employeeTypes.map((type) => <option value={type} key={type}>{titleCase(type)}</option>)}
@@ -257,21 +312,21 @@ export function PayrollDraftsScreen({ locale, canPrepare = false, canApprove = f
                 {state.loading ? <WorkspaceState icon={RefreshCw} title={t(locale, 'loading')} loading compact /> : state.items.length === 0 ? <WorkspaceState icon={Search} title={t(locale, 'empty')} compact /> : (
                     <div className="master-table-wrap">
                         <table className="master-table payroll-table">
-                            <thead><tr><th>{t(locale, 'payroll')}</th><th>{t(locale, 'month')}</th><th>{t(locale, 'employeeType')}</th><th>{t(locale, 'totalEmployees')}</th><th>{t(locale, 'grossPay')}</th><th>{t(locale, 'netPay')}</th><th>{t(locale, 'status')}</th>{showPayrollActions && <th className="table-actions-header">{t(locale, 'actions')}</th>}</tr></thead>
+                            <thead><tr><th>{t(locale, 'payroll')}</th><th>{t(locale, 'payrollMonth')}</th><th>{t(locale, 'employeeType')}</th><th>{t(locale, 'totalEmployees')}</th><th>{t(locale, 'grossPay')}</th><th>{t(locale, 'netPay')}</th><th>{t(locale, 'status')}</th>{showPayrollActions && <th className="table-actions-header">{t(locale, 'actions')}</th>}</tr></thead>
                             <tbody>
                                 {state.items.map((payroll) => (
                                     <tr className="clickable-row" key={payroll.id} tabIndex={0} onClick={() => onNavigate?.(`${listPath}/${payroll.id}`)} onKeyDown={(event) => { if (event.target === event.currentTarget && ['Enter', ' '].includes(event.key)) { event.preventDefault(); onNavigate?.(`${listPath}/${payroll.id}`); } }}>
                                         <td><strong>{payroll.code}</strong><span className="muted">{t(locale, 'updated')}: {formatDateTime(payroll.updated_at)}</span></td>
-                                        <td>{payroll.month}</td>
+                                        <td>{payrollMonthName(payroll.month)}</td>
                                         <td>{payroll.employee_type ? titleCase(payroll.employee_type) : t(locale, 'allEmployeeTypes')}</td>
                                         <td>{payroll.items_count}</td>
                                         <td>{money(payroll.total_gross)}</td>
                                         <td>{money(payroll.total_net)}</td>
-                                        <td><StatusBadge status={payroll.status} locale={locale} /></td>
+                                        <td><StatusBadge status={payroll.status} locale={locale} />{payroll.paid_at && <span className="muted">{t(locale, 'paymentDate')} {payroll.paid_at.slice(0, 10)}</span>}</td>
                                         {showPayrollActions && <td className="table-actions-cell" onClick={(event) => event.stopPropagation()}><div className="row-actions">
-                                            {canApprove && payroll.status === 'draft' && <button type="button" disabled={processingId === payroll.id} aria-label={t(locale, 'approve')} title={t(locale, 'approve')} onClick={() => transitionPayroll(payroll, 'approve')}><BadgeCheck size={15} /></button>}
+                                            {canApprove && payroll.status === 'draft' && <button type="button" disabled={processingId === payroll.id} aria-label={t(locale, 'approve')} title={t(locale, 'approve')} onClick={() => transitionPayroll(payroll)}><BadgeCheck size={15} /></button>}
                                             {canPrepare && payroll.status === 'draft' && <button className="danger" type="button" disabled={processingId === payroll.id} aria-label={t(locale, 'delete')} title={t(locale, 'delete')} onClick={() => deletePayroll(payroll)}><Trash2 size={15} /></button>}
-                                            {canPay && payroll.status === 'approved' && <button type="button" disabled={processingId === payroll.id} aria-label={t(locale, 'paid')} title={t(locale, 'paid')} onClick={() => transitionPayroll(payroll, 'mark-paid')}><CircleDollarSign size={15} /></button>}
+                                            {canPay && payroll.status === 'approved' && <button type="button" disabled={processingId === payroll.id} aria-label={t(locale, 'markPaid')} title={t(locale, 'markPaid')} onClick={() => startPayment(payroll)}><CircleDollarSign size={15} /></button>}
                                         </div></td>}
                                     </tr>
                                 ))}
@@ -280,7 +335,7 @@ export function PayrollDraftsScreen({ locale, canPrepare = false, canApprove = f
                     </div>
                 )}
             </div>
-
+            {payrollDialog}
         </section>
     );
 }
@@ -719,11 +774,11 @@ function PayrollDetailPage({ viewing, locale, canPrepare = false, canApprove = f
         <button className="icon-button" type="button" disabled={state.loading || state.items.length === 0} aria-label="Export payroll table to Excel CSV" title="Export Excel CSV" onClick={exportPayrollCsv}><Download size={17} /></button>
         {canApprove && state.payroll.status === 'draft' && <button className="button primary" type="button" disabled={processingId === state.payroll.id} onClick={() => onApprove?.(state.payroll)}><BadgeCheck size={15} /> {t(locale, 'approve')}</button>}
         {canPrepare && state.payroll.status === 'draft' && <button className="button danger" type="button" disabled={processingId === state.payroll.id} onClick={() => onDelete?.(state.payroll)}><Trash2 size={15} /> {t(locale, 'delete')}</button>}
-        {canPay && state.payroll.status === 'approved' && <button className="button primary" type="button" disabled={processingId === state.payroll.id} onClick={() => onMarkPaid?.(state.payroll)}><CircleDollarSign size={15} /> {t(locale, 'paid')}</button>}
+        {canPay && state.payroll.status === 'approved' && <button className="button primary" type="button" disabled={processingId === state.payroll.id} onClick={() => onMarkPaid?.(state.payroll)}><CircleDollarSign size={15} /> {t(locale, 'markPaid')}</button>}
     </>;
 
     return (
-        <DetailPage eyebrow={t(locale, 'payroll')} title={state.payroll.code || t(locale, 'loading')} subtitle={state.payroll.month} onBack={onClose} actions={actions}>
+        <DetailPage eyebrow={t(locale, 'payroll')} title={state.payroll.code || t(locale, 'loading')} subtitle={payrollMonthName(state.payroll.month)} onBack={onClose} actions={actions}>
             {(state.error || operationError) && <div className="inline-error"><AlertCircle size={15} /> {state.error || operationError}</div>}
             {state.loading ? <WorkspaceState icon={RefreshCw} title={t(locale, 'loading')} loading compact /> : <>
                 <section className="master-panel record-page-panel payroll-items-panel">
@@ -732,7 +787,7 @@ function PayrollDetailPage({ viewing, locale, canPrepare = false, canApprove = f
                             <p className="eyebrow">{t(locale, 'employees')}</p>
                             <div><h2>{state.payroll.items_count} {t(locale, 'totalEmployees')}</h2><StatusBadge status={state.payroll.status} locale={locale} /></div>
                             {(state.payroll.approved_at || state.payroll.paid_at || state.payroll.payment_reference) && <span>{[
-                                state.payroll.paid_at ? `${t(locale, 'paidAt')}: ${formatDateTime(state.payroll.paid_at)}` : state.payroll.approved_at ? `${t(locale, 'approvedAt')}: ${formatDateTime(state.payroll.approved_at)}` : null,
+                                state.payroll.paid_at ? `${t(locale, 'paymentDate')} ${state.payroll.paid_at.slice(0, 10)}` : state.payroll.approved_at ? `${t(locale, 'approvedAt')}: ${formatDateTime(state.payroll.approved_at)}` : null,
                                 state.payroll.payment_reference ? `${t(locale, 'paymentReference')}: ${state.payroll.payment_reference}` : null,
                             ].filter(Boolean).join(' · ')}</span>}
                         </div>

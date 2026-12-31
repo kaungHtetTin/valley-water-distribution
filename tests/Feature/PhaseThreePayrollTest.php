@@ -121,7 +121,7 @@ class PhaseThreePayrollTest extends TestCase
 
     public function test_office_can_approve_and_mark_payroll_paid()
     {
-        $this->seed();
+        $this->seed([\Database\Seeders\SetupSeeder::class, \Database\Seeders\DemoSeeder::class]);
         $this->actingAs(User::where('email', 'owner@valley.test')->firstOrFail());
 
         $generated = $this->postJson('/api/payrolls/generate', [
@@ -146,11 +146,21 @@ class PhaseThreePayrollTest extends TestCase
         ])->assertConflict();
 
         $this->postJson("/api/payrolls/{$payrollId}/mark-paid", [
+            'payment_date' => '2026-08-32',
+        ])->assertUnprocessable()->assertJsonValidationErrors('payment_date');
+
+        $this->postJson("/api/payrolls/{$payrollId}/mark-paid", [
+            'payment_date' => '2026-09-01',
             'payment_reference' => 'KBZ-202608-SALES',
         ])->assertOk()
             ->assertJsonPath('data.payroll.status', 'paid')
+            ->assertJsonPath('data.payroll.month', '2026-08')
+            ->assertJsonPath('data.payroll.paid_at', '2026-09-01 00:00:00')
             ->assertJsonPath('data.payroll.payment_reference', 'KBZ-202608-SALES');
 
+        $this->postJson('/api/payrolls/generate', ['month' => '2026-09', 'employee_type' => 'sales'])
+            ->assertCreated()->assertJsonPath('data.payroll.month', '2026-09')->assertJsonPath('data.payroll.status', 'draft');
+        $this->postJson("/api/payrolls/{$payrollId}/mark-paid", ['payment_date' => '2026-09-02'])->assertConflict();
         $this->postJson("/api/payrolls/{$payrollId}/approve")
             ->assertConflict();
     }

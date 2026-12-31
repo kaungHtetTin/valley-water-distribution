@@ -164,7 +164,7 @@ class PayrollController extends Controller
                 ->first();
 
             if ($payroll && $payroll->status !== 'draft') {
-                abort(409, 'Only draft payrolls can be regenerated.');
+                abort(409, "Payroll {$payroll->code} for {$payroll->month} is already {$payroll->status}. Open the existing payroll to review it.");
             }
 
             if (! $payroll) {
@@ -238,24 +238,34 @@ class PayrollController extends Controller
     {
         $this->authorizePermission($request, ['office.payroll.drafts.pay', 'office.payroll.manage']);
 
-        abort_unless($payroll->status === 'approved', 409, 'Only approved payrolls can be marked paid.');
-        if ($request->user()?->role === 'Accountant') {
-            abort_if($payroll->approved_by === $request->user()->id, 409, 'The payroll approver cannot mark the same payroll as paid.');
-        }
-
         $validated = $request->validate([
+            'payment_date' => ['nullable', 'date_format:Y-m-d'],
             'payment_reference' => ['nullable', 'string', 'max:150'],
         ]);
 
-        $payroll->update([
-            'status' => 'paid',
-            'paid_by' => $request->user()?->id,
-            'paid_at' => now(),
-            'payment_reference' => $validated['payment_reference'] ?? $payroll->payment_reference,
-        ]);
+        $payroll = DB::transaction(function () use ($payroll, $request, $validated) {
+            $locked = Payroll::query()->lockForUpdate()->findOrFail($payroll->id);
+            abort_unless($locked->status === 'approved', 409, 'Only approved payrolls can be marked paid.');
+            if ($request->user()?->role === 'Accountant') {
+                abort_if($locked->approved_by === $request->user()->id, 409, 'The payroll approver cannot mark the same payroll as paid.');
+            }
+
+            $paidAt = now();
+            if (isset($validated['payment_date']) && $validated['payment_date'] !== $paidAt->toDateString()) {
+                $paidAt = Carbon::parse($validated['payment_date'])->startOfDay();
+            }
+            $locked->update([
+                'status' => 'paid',
+                'paid_by' => $request->user()?->id,
+                'paid_at' => $paidAt,
+                'payment_reference' => $validated['payment_reference'] ?? $locked->payment_reference,
+            ]);
+
+            return $locked;
+        }, 3);
 
         return ApiResponse::success('Payroll marked as paid.', [
-            'payroll' => $this->payrollPayload($payroll->fresh()),
+            'payroll' => $this->payrollPayload($payroll),
         ]);
     }
 
