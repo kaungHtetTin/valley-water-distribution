@@ -88,11 +88,9 @@ const MobileOrdersScreen = lazyNamed(phaseFour, 'MobileOrdersScreen');
 const OrdersScreen = lazyNamed(phaseFour, 'OrdersScreen');
 const SalesReturnScreen = lazyNamed(phaseFour, 'SalesReturnScreen');
 const ClosingStockScreen = lazyNamed(phaseFive, 'ClosingStockScreen');
-const StockAdjustmentScreen = lazyNamed(phaseFive, 'StockAdjustmentScreen');
+const StockDocumentsScreen = lazyNamed(phaseFive, 'StockDocumentsScreen');
 const StockOverviewScreen = lazyNamed(phaseFive, 'StockOverviewScreen');
 const StockCardScreen = lazyNamed(phaseFive, 'StockCardScreen');
-const StockReceiveScreen = lazyNamed(phaseFive, 'StockReceiveScreen');
-const StockTransferScreen = lazyNamed(phaseFive, 'StockTransferScreen');
 const DeliveryLiveMapScreen = lazyNamed(phaseSix, 'DeliveryLiveMapScreen');
 const DeliveryPlanningScreen = lazyNamed(phaseSix, 'DeliveryPlanningScreen');
 const MobileDriverExecutionScreen = lazyNamed(phaseSix, 'MobileDriverExecutionScreen');
@@ -1164,26 +1162,15 @@ function OfficeApp({ t, user, onLogout, locale, setLocale, theme, setTheme, path
                     <InvoicesScreen locale={locale} canViewDeliveries={hasPermission(user, 'office.deliveries.view')} canManage={canManageInvoices} detailId={resolveOfficeDetailId(pathname, '/invoices')} onNavigate={navigate} />
                 ) : activeView === 'sales-returns' ? (
                     <SalesReturnScreen locale={locale} canManage={canManageOrders} creating={isOfficeRoute(pathname, '/returns/new')} detailId={resolveOfficeDetailId(pathname, '/returns')} onNavigate={navigate} />
-                ) : activeView === 'stock-receive' ? (
-                    <StockReceiveScreen canViewSupplierLedger={hasPermission(user, 'office.finance.suppliers.view')}
+                ) : ['stock-receive', 'stock-transfer', 'stock-adjustments'].includes(activeView) ? (
+                    <StockDocumentsScreen
+                        tab={{ 'stock-receive': 'receive', 'stock-transfer': 'transfers', 'stock-adjustments': 'adjustments' }[activeView]}
+                        creating={normalizePath(pathname).endsWith('/new')}
+                        canViewSupplierLedger={hasPermission(user, 'office.finance.suppliers.view')}
                         locale={locale}
                         canManage={canManageInventory}
-                        receiveForm={normalizePath(pathname).endsWith('/stock/receive/new')}
                         onNavigate={navigate}
-                    />
-                ) : activeView === 'stock-transfer' ? (
-                    <StockTransferScreen
-                        locale={locale}
-                        canManage={canManageInventory}
-                        transferForm={normalizePath(pathname).endsWith('/stock/transfers/new')}
-                        onNavigate={navigate}
-                    />
-                ) : activeView === 'stock-adjustments' ? (
-                    <StockAdjustmentScreen
-                        locale={locale}
-                        canManage={canManageInventory}
-                        creating={normalizePath(pathname).endsWith('/stock/adjustments/new')}
-                        onNavigate={navigate}
+                        onTabNavigate={(event, href) => navigateAppPage(event, href, navigate)}
                     />
                 ) : activeView === 'closing-stock' ? (
                     <ClosingStockScreen

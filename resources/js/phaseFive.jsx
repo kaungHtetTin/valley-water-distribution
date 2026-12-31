@@ -84,6 +84,10 @@ const copy = {
         quantity: 'Quantity',
         receive: 'Receive',
         receipts: 'Stock receipts',
+        adjustmentsTab: 'Adjustments',
+        receiptTab: 'Receipts',
+        transferTab: 'Transfers',
+        stockDocuments: 'Stock documents',
         receiptValue: 'Receipt value',
         issueValue: 'Issued stock value',
         damageValue: 'Damaged stock value',
@@ -171,7 +175,7 @@ const copy = {
         recordReceive: 'Record receipt',
         optional: 'Optional',
     },
-    my: { availableStock: 'ရနိုင်သော', reservedStock: 'ကြိုတင်ထားသော', dateFrom: 'ရက်စွဲမှ', dateTo: 'ရက်စွဲအထိ', invalidDateRange: 'ပြီးဆုံးရက်သည် စတင်ရက်နှင့် တူညီရမည် သို့မဟုတ် နောက်ကျရမည်။' },
+    my: { stockDocuments: 'စတော့စာရွက်စာတမ်းများ', receiptTab: 'အဝင်စာရင်း', transferTab: 'လွှဲပြောင်းစာရင်း', adjustmentsTab: 'စတော့ပြင်ဆင်မှု', availableStock: 'ရနိုင်သော', reservedStock: 'ကြိုတင်ထားသော', dateFrom: 'ရက်စွဲမှ', dateTo: 'ရက်စွဲအထိ', invalidDateRange: 'ပြီးဆုံးရက်သည် စတင်ရက်နှင့် တူညီရမည် သို့မဟုတ် နောက်ကျရမည်။' },
 };
 
 const blankForm = { movement_type: 'receive', supplier_id: '', warehouse_id: '', product_id: '', movement_date: businessToday(), quantity: 1, unit_cost: '', settlement_method: 'credit', payment_terms_days: 30, due_date: '', reference_code: '', notes: '', items: [] };
@@ -297,19 +301,49 @@ function printStockDocument(type, documentCode) {
     });
 }
 
-function StockDocumentTabs({ active }) {
-    return <nav className="customer-history-tabs" aria-label="Stock documents">
-        {[['receive', 'Receipts'], ['transfers', 'Transfers'], ['adjustments', 'Adjustments']].map(([id, label]) => (
-            <a key={id} className={active === id ? 'is-active' : ''} aria-current={active === id ? 'page' : undefined}
-                href={officeLink(`/stock/${id}`)}>{label}</a>
-        ))}
-    </nav>;
+function useStockDocumentMeta() {
+    const [meta, setMeta] = useState({ loading: true, warehouses: [], products: [], suppliers: [], error: '' });
+
+    useEffect(() => {
+        const request = new AbortController();
+        window.axios.get(`${apiBase()}/meta`, { signal: request.signal })
+            .then(({ data }) => setMeta({ loading: false, ...data.data, error: '' }))
+            .catch((error) => {
+                if (!request.signal.aborted) setMeta((current) => ({ ...current, loading: false, error: requestMessage(error) }));
+            });
+        return () => request.abort();
+    }, []);
+
+    return meta;
 }
 
-export function StockReceiveScreen({ locale, canManage = false, mode = 'receive', receiveForm = false, canViewSupplierLedger = false, onNavigate }) {
+export function StockDocumentsScreen({ tab, locale, creating, canManage, canViewSupplierLedger, onNavigate, onTabNavigate }) {
+    const meta = useStockDocumentMeta();
+    const props = { locale, canManage, meta, onNavigate };
+    const content = tab === 'receive'
+        ? <StockReceiveScreen {...props} receiveForm={creating} canViewSupplierLedger={canViewSupplierLedger} />
+        : tab === 'transfers'
+            ? <StockTransferScreen {...props} transferForm={creating} />
+            : <StockAdjustmentScreen {...props} creating={creating} />;
+
+    if (creating) return content;
+
+    return <section className="page stock-workspace stock-documents-workspace">
+        <div className="master-heading"><h1>{t(locale, 'stockDocuments')}</h1></div>
+        <nav className="customer-history-tabs stock-document-tabs" aria-label={t(locale, 'stockDocuments')}>
+            {[['receive', 'receiptTab'], ['transfers', 'transferTab'], ['adjustments', 'adjustmentsTab']].map(([id, label]) => {
+                const href = officeLink(`/stock/${id}`);
+                return <a key={id} href={href} aria-current={tab === id ? 'page' : undefined} className={tab === id ? 'is-active' : ''}
+                    onClick={(event) => onTabNavigate(event, href)}>{t(locale, label)}</a>;
+            })}
+        </nav>
+        {content}
+    </section>;
+}
+
+function StockReceiveScreen({ locale, canManage = false, mode = 'receive', receiveForm = false, canViewSupplierLedger = false, meta, onNavigate }) {
     const movementConfig = movementModeConfig[mode] || movementModeConfig.receive;
     const isReceipt = mode === 'receive';
-    const [meta, setMeta] = useState({ loading: true, warehouses: [], products: [], suppliers: [], error: '' });
     const [filters, setFilters] = usePageState('phaseFive:filters:1', { search: '', warehouse_id: '', product_id: '', supplier_id: '', type: movementConfig.fixedType || '', date: '', date_from: '', date_to: '' });
     const isLoadingReversal = mode === 'issue' && filters.type === 'delivery_issue_reversal';
     const showStockIn = isReceipt || (mode === 'issue' && (!filters.type || isLoadingReversal));
@@ -333,15 +367,6 @@ export function StockReceiveScreen({ locale, canManage = false, mode = 'receive'
     const dateFrom = mode === 'receive' ? (filters.date_from ?? filters.date ?? '') : '';
     const dateTo = mode === 'receive' ? (filters.date_to ?? filters.date ?? '') : '';
     const invalidDateRange = Boolean(dateFrom && dateTo && dateTo < dateFrom);
-
-    useEffect(() => {
-        let mounted = true;
-        window.axios.get(`${apiBase()}/meta`)
-            .then(({ data }) => mounted && setMeta({ loading: false, warehouses: data.data.warehouses, products: data.data.products, suppliers: data.data.suppliers || [], error: '' }))
-            .catch((error) => mounted && setMeta({ loading: false, warehouses: [], products: [], suppliers: [], error: requestMessage(error) }));
-
-        return () => { mounted = false; };
-    }, []);
 
     useEffect(() => {
         if (invalidDateRange) return;
@@ -568,17 +593,12 @@ export function StockReceiveScreen({ locale, canManage = false, mode = 'receive'
     };
 
     return (
-        <section className="page stock-workspace">
-            {!isSeparateReceiveForm && <><div className="master-heading">
-                <div>
-                    <h1>{t(locale, movementConfig.title)}</h1>
-                    <span className="muted">{t(locale, movementConfig.hint)}</span>
-                </div>
-                <ShellPageActions>{canManage && <button className="button primary" type="button" onClick={openForm} disabled={meta.loading || meta.error}><Plus size={16} />{t(locale, movementConfig.action)}</button>}</ShellPageActions>
-            </div>
-
-            {mode === 'receive' && <StockDocumentTabs active="receive" />}
-
+        <section className={isReceipt && !receiveForm ? "stock-document-content" : "page stock-workspace"}>
+            {!isSeparateReceiveForm && <>
+            {!isReceipt && <div className="master-heading">
+                <div><h1>{t(locale, movementConfig.title)}</h1><span className="muted">{t(locale, movementConfig.hint)}</span></div>
+            </div>}
+            <ShellPageActions>{canManage && <button className="button primary" type="button" onClick={openForm} disabled={meta.loading || meta.error}><Plus size={16} />{t(locale, movementConfig.action)}</button>}</ShellPageActions>
             <div className="metrics stock-metrics compact-summary">
                 <Metric label={t(locale, movementConfig.title)} value={number(state.summary.records_count)} hint={t(locale, 'matchingRecords')} icon={Archive} />
                 {showStockIn && <Metric label={t(locale, 'inQuantity')} value={number(state.summary.in_quantity)} hint={t(locale, 'quantity')} icon={Package} />}
@@ -789,24 +809,16 @@ export function StockReceiveScreen({ locale, canManage = false, mode = 'receive'
 }
 
 export function StockIssueScreen({ locale, canManage = false }) {
-    return <StockReceiveScreen locale={locale} canManage={canManage} mode="issue" />;
+    const meta = useStockDocumentMeta();
+    return <StockReceiveScreen locale={locale} canManage={canManage} mode="issue" meta={meta} />;
 }
 
-export function StockAdjustmentScreen({ locale, canManage = false, creating = false, onNavigate }) {
+function StockAdjustmentScreen({ locale, canManage = false, creating = false, meta, onNavigate }) {
     const listPath = `${window.ValleyRuntime?.routes?.office || '/office'}/stock/adjustments`;
-    const [meta, setMeta] = useState({ loading: true, warehouses: [], products: [], error: '' });
     const [filters, setFilters] = usePageState('phaseFive:filters:3', { search: '', warehouse_id: '', product_id: '', adjustment_reason: '', date: '' });
     const [state, setState] = useState({ loading: true, items: [], summary: {}, pageMeta: {}, error: '' });
     const [page, setPage] = usePageState('phaseFive:page:4', 1);
     const [refreshKey, setRefreshKey] = useState(0);
-
-    useEffect(() => {
-        let mounted = true;
-        window.axios.get(`${apiBase()}/meta`)
-            .then(({ data }) => mounted && setMeta({ loading: false, warehouses: data.data.warehouses, products: data.data.products, error: '' }))
-            .catch((error) => mounted && setMeta({ loading: false, warehouses: [], products: [], error: requestMessage(error) }));
-        return () => { mounted = false; };
-    }, []);
 
     useEffect(() => {
         if (creating) return undefined;
@@ -839,16 +851,9 @@ export function StockAdjustmentScreen({ locale, canManage = false, creating = fa
     }
 
     return (
-        <section className="page stock-workspace stock-adjustment-workspace">
-            <div className="master-heading">
-                <div><p className="eyebrow">Warehouse Stock</p><h1>{t(locale, 'adjustments')}</h1><span className="muted">{t(locale, 'adjustmentHint')}</span></div>
-                <ShellPageActions>{canManage && <button className="button primary" type="button" disabled={meta.loading || Boolean(meta.error)} onClick={() => onNavigate?.(`${listPath}/new`)}><Plus size={16} />{t(locale, 'newAdjustment')}</button>}</ShellPageActions>
-            </div>
-
+        <section className="stock-document-content stock-adjustment-workspace" aria-label={t(locale, 'adjustments')}>
+            <ShellPageActions>{canManage && <button className="button primary" type="button" disabled={meta.loading || Boolean(meta.error)} onClick={() => onNavigate?.(`${listPath}/new`)}><Plus size={16} />{t(locale, 'newAdjustment')}</button>}</ShellPageActions>
             {(meta.error || state.error) && <div className="inline-error">{meta.error || state.error}</div>}
-
-            <StockDocumentTabs active="adjustments" />
-
             <div className="metrics stock-metrics">
                 <Metric label={t(locale, 'adjustments')} value={number(state.summary.records_count)} hint={t(locale, 'movements')} icon={SlidersHorizontal} />
                 <Metric label={t(locale, 'addStock')} value={number(state.summary.in_quantity)} hint={t(locale, 'quantity')} icon={Package} />
@@ -1405,8 +1410,7 @@ function StockBalanceOverview({ view = 'balance', locale, onNavigate }) {
     );
 }
 
-export function StockTransferScreen({ locale, canManage = false, transferForm = false, onNavigate }) {
-    const [meta, setMeta] = useState({ loading: true, warehouses: [], products: [], error: '' });
+function StockTransferScreen({ locale, canManage = false, transferForm = false, meta, onNavigate }) {
     const emptyTransferFilters = { search: '', from_warehouse_id: '', to_warehouse_id: '', product_id: '', date: '' };
     const [filters, setFilters] = usePageState('phaseFive:filters:9', emptyTransferFilters);
     const [state, setState] = useState({ loading: true, items: [], summary: {}, pageMeta: {}, error: '' });
@@ -1418,15 +1422,6 @@ export function StockTransferScreen({ locale, canManage = false, transferForm = 
     const [form, setForm] = useState(blankTransferForm);
     const [wizardStep, setWizardStep] = useState(0);
     const [productSearch, setProductSearch] = useState('');
-
-    useEffect(() => {
-        let mounted = true;
-        window.axios.get(`${apiBase()}/meta`)
-            .then(({ data }) => mounted && setMeta({ loading: false, warehouses: data.data.warehouses, products: data.data.products, error: '' }))
-            .catch((error) => mounted && setMeta({ loading: false, warehouses: [], products: [], error: requestMessage(error) }));
-
-        return () => { mounted = false; };
-    }, []);
 
     useEffect(() => {
         let mounted = true;
@@ -1548,17 +1543,9 @@ export function StockTransferScreen({ locale, canManage = false, transferForm = 
     const transferTotalValue = selectedProducts.reduce((sum, item) => sum + Number(item.quantity || 0) * Number(item.latest_cost || 0), 0);
 
     return (
-        <section className="page stock-workspace">
-            {!transferForm && <><div className="master-heading">
-                <div>
-                    <h1>{t(locale, 'transfer')}</h1>
-                    <span className="muted">{t(locale, 'transferHint')}</span>
-                </div>
-                <ShellPageActions>{canManage && <button className="button primary" type="button" onClick={openForm} disabled={meta.loading || meta.warehouses.length < 2 || meta.error}><Plus size={16} />{t(locale, 'newTransfer')}</button>}</ShellPageActions>
-            </div>
-
-            <StockDocumentTabs active="transfers" />
-
+        <section className={transferForm ? "page stock-workspace" : "stock-document-content"} aria-label={t(locale, 'transferTab')}>
+            {!transferForm && <>
+            <ShellPageActions>{canManage && <button className="button primary" type="button" onClick={openForm} disabled={meta.loading || meta.warehouses.length < 2 || meta.error}><Plus size={16} />{t(locale, 'newTransfer')}</button>}</ShellPageActions>
             <div className="metrics stock-metrics compact-summary">
                 <Metric label={t(locale, 'transfer')} value={number(state.summary.records_count)} hint={t(locale, 'matchingRecords')} icon={Archive} />
                 <Metric label={t(locale, 'transferredQuantity')} value={number(state.summary.out_quantity)} icon={Package} />
