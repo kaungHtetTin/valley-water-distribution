@@ -228,6 +228,7 @@ Route::middleware(['auth', 'audit.api'])->prefix('api')->group(function () {
     Route::put('/vehicle-reports/route-history/{deliveryId}/distance', [VehicleCostController::class, 'updateDistance'])->whereNumber('deliveryId');
     Route::get('/vehicle-reports/cost-per-km', [VehicleCostController::class, 'costPerKm']);
     Route::get('/vehicle-reports/performance', [VehicleCostController::class, 'performance']);
+    Route::get('/dashboards/overview', [DashboardController::class, 'overview']);
     Route::get('/dashboards/{dashboard}', [DashboardController::class, 'summary'])->whereIn('dashboard', ['owner', 'sales', 'stock', 'delivery', 'finance']);
     Route::get('/dashboard-charts/{dashboard}', [DashboardController::class, 'charts'])->whereIn('dashboard', ['owner', 'sales', 'stock', 'delivery', 'finance']);
     Route::get('/reports/operations', [OperationsReportController::class, 'index']);

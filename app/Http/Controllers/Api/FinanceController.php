@@ -10,7 +10,8 @@ use App\Models\SupplierInvoice;
 use App\Models\SupplierLedgerEntry;
 use App\Models\SupplierPayment;
 use App\Services\CustomerCreditService;
-use App\Services\DeliveryCostOfGoods;
+use App\Services\CashFlowSummary;
+use App\Services\ProfitLossReport;
 use App\Support\ApiResponse;
 use App\Support\AppAccess;
 use Carbon\Carbon;
@@ -438,22 +439,10 @@ class FinanceController extends Controller
         ]);
         $bookQuery = FinancialTransaction::query()
             ->when($book !== 'all', fn ($query) => $query->where('book_type', $book));
-        $opening = empty($filters['date_from']) ? 0.0 : (float) (clone $bookQuery)
-            ->where('transaction_date', '<', $filters['date_from'])
-            ->selectRaw("SUM(CASE WHEN direction = 'in' THEN amount ELSE -amount END) AS net")->value('net');
-        $period = (clone $bookQuery)
-            ->when($filters['date_from'] ?? null, fn ($query, $from) => $query->where('transaction_date', '>=', $from))
-            ->when($filters['date_to'] ?? null, fn ($query, $to) => $query->where('transaction_date', '<=', $to));
-        $totals = (clone $period)->selectRaw("
-            COALESCE(SUM(CASE WHEN direction = 'in' THEN amount ELSE 0 END), 0) AS inflow,
-            COALESCE(SUM(CASE WHEN direction = 'out' THEN amount ELSE 0 END), 0) AS outflow,
-            COALESCE(SUM(CASE WHEN category = 'transfer' AND direction = 'in' THEN amount ELSE 0 END), 0) AS transfer_in,
-            COALESCE(SUM(CASE WHEN category = 'transfer' AND direction = 'out' THEN amount ELSE 0 END), 0) AS transfer_out
-        ")->first();
-        $transferIn = $book === 'all' ? (float) $totals->transfer_in : 0.0;
-        $transferOut = $book === 'all' ? (float) $totals->transfer_out : 0.0;
-        $inflow = round((float) $totals->inflow - $transferIn, 2);
-        $outflow = round((float) $totals->outflow - $transferOut, 2);
+        $from = $filters['date_from'] ?? null;
+        $to = $filters['date_to'] ?? null;
+        $summary = CashFlowSummary::calculate($bookQuery, $from, $to, $book === 'all');
+        $period = CashFlowSummary::period($bookQuery, $from, $to);
         $filterOptions = [
             'categories' => (clone $bookQuery)->whereNotNull('category')->distinct()->orderBy('category')->pluck('category')->values(),
             'reference_types' => (clone $bookQuery)->whereNotNull('reference_type')->distinct()->orderBy('reference_type')->pluck('reference_type')->values(),
@@ -465,7 +454,7 @@ class FinanceController extends Controller
         $running = $period->select('financial_transactions.*')->selectRaw("
             ? + SUM(CASE WHEN direction = 'in' THEN amount ELSE -amount END)
             OVER (ORDER BY transaction_date, id ROWS UNBOUNDED PRECEDING) AS running_balance
-        ", [$opening]);
+        ", [$summary['opening_balance']]);
         $query = FinancialTransaction::query()->fromSub($running, 'financial_transactions');
         if (! empty($filters['search'])) {
             $search = $filters['search'];
@@ -516,15 +505,7 @@ class FinanceController extends Controller
 
         return ApiResponse::success('Finance book loaded.', [
             'items' => $items,
-            'summary' => [
-                'opening_balance' => $opening,
-                'inflow' => $inflow,
-                'outflow' => $outflow,
-                'movement' => round($inflow - $outflow, 2),
-                'transfer_movement' => round($transferIn - $transferOut, 2),
-                // Closing includes posted transfer entries even if their counterpart is outside the period.
-                'balance' => round($opening + $totals->inflow - $totals->outflow, 2),
-            ],
+            'summary' => $summary,
             'filter_options' => $filterOptions,
         ]);
     }
@@ -712,7 +693,7 @@ class FinanceController extends Controller
         ], 201);
     }
 
-    public function profitLoss(Request $request, DeliveryCostOfGoods $deliveryCosts)
+    public function profitLoss(Request $request, ProfitLossReport $report)
     {
         $this->authorizePermission($request, ['office.finance.profit-loss.view', self::VIEW_PERMISSION]);
         $validated = $request->validate([
@@ -722,175 +703,9 @@ class FinanceController extends Controller
         ]);
         $fromDate = Carbon::parse($validated['date_from'] ?? now()->startOfYear()->toDateString())->startOfDay();
         $toDate = Carbon::parse($validated['date_to'] ?? now()->toDateString())->endOfDay();
-        $from = $fromDate->toDateString();
-        $to = $toDate->toDateString();
         $granularity = $validated['granularity'] ?? ($fromDate->diffInDays($toDate) <= 62 ? 'day' : 'month');
 
-        $trend = [];
-        $cursor = $granularity === 'day' ? $fromDate->copy() : $fromDate->copy()->startOfMonth();
-        while ($cursor->lte($toDate)) {
-            $key = $granularity === 'day' ? $cursor->format('Y-m-d') : $cursor->format('Y-m');
-            $trend[$key] = [
-                'key' => $key,
-                'label' => $granularity === 'day' ? $cursor->format('M j') : $cursor->format('M'),
-                'invoice_revenue' => 0.0,
-                'cogs' => 0.0,
-                'uncosted_records' => 0,
-                'sales_returns' => 0.0,
-                'payroll' => 0.0,
-                'vehicle' => 0.0,
-                'outdoor_employee' => 0.0,
-                'daily_expense' => 0.0,
-            ];
-            $granularity === 'day' ? $cursor->addDay() : $cursor->addMonth();
-        }
-
-        $addTrend = function ($date, string $field, float $amount) use (&$trend, $granularity) {
-            $key = Carbon::parse($date)->format($granularity === 'day' ? 'Y-m-d' : 'Y-m');
-            $trend[$key][$field] += $amount;
-        };
-
-        $eligibleInvoices = DB::table('invoices')
-            ->join('orders', 'invoices.order_id', '=', 'orders.id')
-            ->whereIn('orders.payment_type', ['cash', 'credit'])
-            ->whereNotIn('invoices.status', ['draft', 'cancelled', 'failed']);
-        $invoiceRows = (clone $eligibleInvoices)
-            ->whereBetween('invoices.invoice_date', [$from, $to])
-            ->get(['invoices.id', 'invoices.invoice_date', 'invoices.total']);
-
-        $salesReturns = DB::table('orders')
-            ->whereNotNull('original_order_id')
-            ->where('status', 'confirmed')
-            ->whereBetween('order_date', [$from, $to])
-            ->get(['id', 'original_order_id', 'order_date', 'total']);
-        $originalInvoices = (clone $eligibleInvoices)
-            ->whereIn('orders.id', $salesReturns->pluck('original_order_id')->unique()->values())
-            ->get(['invoices.id', 'orders.id as order_id'])
-            ->groupBy('order_id');
-        $goodReturns = DB::table('order_items')
-            ->whereIn('order_id', $salesReturns->pluck('id'))
-            ->where('item_type', 'sales_return')
-            ->where('return_condition', 'good')
-            ->get(['order_id', 'product_id', 'quantity'])
-            ->groupBy('order_id');
-        $invoiceCosts = $deliveryCosts->byInvoice(
-            $invoiceRows->pluck('id')->merge($originalInvoices->flatten(1)->pluck('id'))->unique()->values()
-        );
-
-        foreach ($invoiceRows as $row) {
-            $addTrend($row->invoice_date, 'invoice_revenue', (float) $row->total);
-            $cost = $invoiceCosts->get($row->id);
-            if ($cost === null) {
-                $addTrend($row->invoice_date, 'uncosted_records', 1);
-            } else {
-                $addTrend($row->invoice_date, 'cogs', $cost['total']);
-            }
-        }
-
-        foreach ($salesReturns as $row) {
-            $addTrend($row->order_date, 'sales_returns', (float) $row->total);
-            $originals = $originalInvoices->get($row->original_order_id, collect());
-            $cost = $originals->count() === 1 ? $invoiceCosts->get($originals->first()->id) : null;
-            foreach ($goodReturns->get($row->id, collect()) as $item) {
-                $unitCost = $cost['unit_costs'][$item->product_id] ?? null;
-                if ($unitCost === null) {
-                    $addTrend($row->order_date, 'uncosted_records', 1);
-                } else {
-                    $addTrend($row->order_date, 'cogs', -round((float) $item->quantity * $unitCost, 2));
-                }
-            }
-        }
-
-        $payrollRows = DB::table('payrolls')
-            ->whereIn('status', ['approved', 'paid'])
-            ->whereBetween('period_end', [$from, $to])
-            ->get(['period_end', 'total_net']);
-        foreach ($payrollRows as $row) {
-            $addTrend($row->period_end, 'payroll', (float) $row->total_net);
-        }
-
-        $expenseRows = DB::table('expenses')
-            ->where('status', 'approved')
-            ->whereBetween('expense_date', [$from, $to])
-            ->get(['expense_date', 'expense_type', 'category', 'amount']);
-        $vehicleRows = DB::table('vehicle_costs')
-            ->where('status', 'approved')
-            ->where('record_type', 'cost')
-            ->whereBetween('cost_date', [$from, $to])
-            ->get(['cost_date', 'cost_type', 'amount']);
-
-        $costCategories = ['Payroll' => (float) $payrollRows->sum('total_net')];
-        foreach ($expenseRows as $row) {
-            $amount = (float) $row->amount;
-            if ($row->category === 'vehicle_cost') {
-                $field = 'vehicle';
-                $category = 'Vehicle · Legacy expense';
-            } elseif ($row->expense_type === 'outdoor') {
-                $field = 'outdoor_employee';
-                $category = 'Outdoor · '.Str::headline($row->category);
-            } else {
-                $field = 'daily_expense';
-                $category = 'Daily · '.Str::headline($row->category);
-            }
-            $addTrend($row->expense_date, $field, $amount);
-            $costCategories[$category] = ($costCategories[$category] ?? 0) + $amount;
-        }
-        foreach ($vehicleRows as $row) {
-            $amount = (float) $row->amount;
-            $addTrend($row->cost_date, 'vehicle', $amount);
-            $category = 'Vehicle · '.Str::headline($row->cost_type);
-            $costCategories[$category] = ($costCategories[$category] ?? 0) + $amount;
-        }
-
-        $trend = collect($trend)->map(function ($item) {
-            $item['revenue'] = round($item['invoice_revenue'] - $item['sales_returns'], 2);
-            $item['operating_cost'] = $item['payroll'] + $item['vehicle'] + $item['outdoor_employee'] + $item['daily_expense'];
-            $item['cogs'] = $item['uncosted_records'] > 0 ? null : round($item['cogs'], 2);
-            $item['cost'] = $item['cogs'] === null ? null : round($item['operating_cost'] + $item['cogs'], 2);
-            $item['net_profit'] = $item['cost'] === null ? null : round($item['revenue'] - $item['cost'], 2);
-
-            return $item;
-        })->values();
-        $revenue = (float) $trend->sum('revenue');
-        $costs = [
-            'payroll' => (float) $trend->sum('payroll'),
-            'vehicle' => (float) $trend->sum('vehicle'),
-            'outdoor_employee' => (float) $trend->sum('outdoor_employee'),
-            'daily_expense' => (float) $trend->sum('daily_expense'),
-        ];
-        $costs['operating_total'] = array_sum($costs);
-        $uncostedRecords = (int) $trend->sum('uncosted_records');
-        $costs['cogs'] = $uncostedRecords === 0 ? round($trend->sum('cogs'), 2) : null;
-        $costs['total'] = $costs['cogs'] === null ? null : round($costs['operating_total'] + $costs['cogs'], 2);
-        $netProfit = $costs['total'] === null ? null : round($revenue - $costs['total'], 2);
-        arsort($costCategories);
-        $activePeriods = $trend->filter(fn ($item) => $item['invoice_revenue'] != 0 || $item['sales_returns'] != 0 || $item['operating_cost'] != 0);
-        $costedPeriods = $activePeriods->whereNotNull('net_profit');
-
-        return ApiResponse::success('Profit and loss loaded.', [
-            'period' => ['date_from' => $from, 'date_to' => $to, 'granularity' => $granularity],
-            'invoice_revenue' => (float) $trend->sum('invoice_revenue'),
-            'sales_returns' => (float) $trend->sum('sales_returns'),
-            'revenue' => $revenue,
-            'costs' => $costs,
-            'net_profit' => $netProfit,
-            'uncosted_records' => $uncostedRecords,
-            'margin_percent' => $netProfit !== null && $revenue > 0 ? round($netProfit / $revenue * 100, 2) : null,
-            'trend' => $trend,
-            'expense_breakdown' => collect([
-                ['key' => 'payroll', 'label' => 'Payroll', 'amount' => $costs['payroll']],
-                ['key' => 'vehicle', 'label' => 'Vehicle costs', 'amount' => $costs['vehicle']],
-                ['key' => 'outdoor_employee', 'label' => 'Outdoor employee', 'amount' => $costs['outdoor_employee']],
-                ['key' => 'daily_expense', 'label' => 'Daily expenses', 'amount' => $costs['daily_expense']],
-            ])->filter(fn ($item) => $item['amount'] > 0)->values(),
-            'cost_categories' => collect($costCategories)->map(fn ($amount, $category) => ['label' => $category, 'amount' => (float) $amount])->values(),
-            'analysis' => [
-                'average_revenue' => $activePeriods->count() ? (float) $activePeriods->avg('revenue') : 0,
-                'average_cost' => $costedPeriods->isNotEmpty() ? (float) $costedPeriods->avg('cost') : null,
-                'profitable_periods' => $costedPeriods->where('net_profit', '>', 0)->count(),
-                'loss_periods' => $costedPeriods->where('net_profit', '<', 0)->count(),
-            ],
-        ]);
+        return ApiResponse::success('Profit and loss loaded.', $report->between($fromDate, $toDate, $granularity));
     }
 
     public function mobileIndex(Request $request)

@@ -26,6 +26,24 @@ class StockReservation
             ->where('order_items.quantity', '>', 0);
     }
 
+    public static function warehouseBalances(array|Builder $warehouseIds, Builder $productIds): Builder
+    {
+        $stock = DB::table('stock_balances')
+            ->whereIn('warehouse_id', $warehouseIds)
+            ->whereIn('product_id', $productIds)
+            ->selectRaw('warehouse_id, product_id, quantity AS on_hand, 0 AS reserved, stock_value');
+        $deliveries = self::query()
+            ->whereIn('deliveries.warehouse_id', $warehouseIds)
+            ->whereIn('delivery_items.product_id', $productIds)
+            ->selectRaw('deliveries.warehouse_id, delivery_items.product_id, 0 AS on_hand, delivery_items.planned_quantity AS reserved, 0 AS stock_value');
+        $orders = self::orders()
+            ->whereIn('orders.reservation_warehouse_id', $warehouseIds)
+            ->whereIn('order_items.product_id', $productIds)
+            ->selectRaw('orders.reservation_warehouse_id AS warehouse_id, order_items.product_id, 0 AS on_hand, order_items.quantity AS reserved, 0 AS stock_value');
+
+        return DB::query()->fromSub($stock->unionAll($deliveries)->unionAll($orders), 'warehouse_stock');
+    }
+
     public static function lockedQuantity(int $warehouseId, int $productId, array $excludedDeliveryIds = [], array $excludedOrderIds = []): float
     {
         // Read the current reservations after locking the stock balance, even if

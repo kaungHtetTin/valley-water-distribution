@@ -1124,7 +1124,12 @@ function OfficeApp({ t, user, onLogout, locale, setLocale, theme, setTheme, path
                 ) : activeView === 'profile-settings' ? (
                     <ProfileSettingsScreen user={user} onUserUpdated={onUserUpdated} />
                 ) : activeView === 'dashboard-kpis' ? (
-                    <OfficeKpiDashboard canViewBooks={hasPermission(user, 'office.finance.books.view')} canViewStock={hasPermission(user, 'office.inventory.view')} kind={resolveKpiDashboardKind(pathname) === 'finance' && !hasPermission(user, 'office.finance.profit-loss.view') ? user.role === 'Sale Manager' ? 'sales' : 'stock' : resolveKpiDashboardKind(pathname)} canViewFinance={hasPermission(user, 'office.finance.profit-loss.view')} canViewEmployees={hasPermission(user, 'office.employees.view')} canViewOperationsReport={hasPermission(user, 'office.reports.operations.view')} locale={locale} onNavigate={navigate} />
+                    <OfficeKpiDashboard kind={resolveKpiDashboardKind(pathname)}
+                        canViewStock={hasPermission(user, 'office.inventory.view')}
+                        canViewDeliveries={hasPermission(user, 'office.deliveries.view')}
+                        canViewEmployees={hasPermission(user, 'office.employees.view')}
+                        canViewOperationsReport={hasPermission(user, 'office.reports.operations.view')}
+                        locale={locale} onNavigate={navigate} />
                 ) : activeView === 'uat-readiness' ? (
                     <UatReadinessScreen locale={locale} canManage={canManageUat} />
                 ) : activeView === 'business-setup' ? (
@@ -1246,7 +1251,12 @@ function OfficeApp({ t, user, onLogout, locale, setLocale, theme, setTheme, path
                 ) : activeView === 'operations-report' ? (
                     <OperationsReportScreen locale={locale} />
                 ) : (
-                    <OfficeKpiDashboard canViewBooks={hasPermission(user, 'office.finance.books.view')} canViewStock={hasPermission(user, 'office.inventory.view')} kind={hasPermission(user, 'office.finance.profit-loss.view') ? 'owner' : user.role === 'Sale Manager' ? 'sales' : 'stock'} canViewOperationsReport={hasPermission(user, 'office.reports.operations.view')} locale={locale} onNavigate={navigate} />
+                    <OfficeKpiDashboard kind={hasPermission(user, 'office.finance.profit-loss.view') ? 'owner' : user.role === 'Sale Manager' ? 'sales' : 'stock'}
+                        canViewStock={hasPermission(user, 'office.inventory.view')}
+                        canViewDeliveries={hasPermission(user, 'office.deliveries.view')}
+                        canViewEmployees={hasPermission(user, 'office.employees.view')}
+                        canViewOperationsReport={hasPermission(user, 'office.reports.operations.view')}
+                        locale={locale} onNavigate={navigate} />
                 )}
                 </Suspense>
             </main>
@@ -1862,7 +1872,7 @@ function resolveKpiDashboardKind(pathname = window.location.pathname) {
     const currentPath = normalizePath(pathname);
     const kind = currentPath.split('/').filter(Boolean).at(-1);
 
-    return ['sales', 'stock', 'delivery', 'finance'].includes(kind) ? kind : 'sales';
+    return ['sales', 'stock', 'delivery'].includes(kind) ? kind : 'sales';
 }
 
 function resolveStockOverviewView(pathname = window.location.pathname) {

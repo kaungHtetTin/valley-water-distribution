@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\BusinessOverview;
 use App\Services\CustomerCreditService;
+use App\Services\DashboardInventory;
 use App\Support\ApiResponse;
 use App\Support\AppAccess;
 use App\Support\NetSalesQuantity;
@@ -36,6 +38,19 @@ class DashboardController extends Controller
         });
 
         return ApiResponse::success(ucfirst($dashboard).' dashboard loaded.', $data);
+    }
+
+    public function overview(Request $request, BusinessOverview $overview)
+    {
+        $this->authorizePermission($request, 'office.dashboard.view');
+        $this->authorizePermission($request, 'office.finance.profit-loss.view');
+        $this->validatePeriod($request);
+        [$from, $to] = $this->periodRange($request);
+        $permissions = AppAccess::permissionsForRole($request->user()?->role);
+
+        $data = $this->cached($request, 'summary:overview', fn () => $overview->forPeriod($from, $to, $permissions));
+
+        return ApiResponse::success('Business overview loaded.', $data);
     }
 
     public function charts(Request $request, string $dashboard)
@@ -178,7 +193,7 @@ class DashboardController extends Controller
             return ['product_id' => $productId, 'sku' => $first->sku, 'product_name' => $first->product_name, 'quantity' => (float) $rows->sum('quantity'), 'stock_value' => (float) $rows->sum('stock_value'), 'monthly_demand' => (float) ($demand->get($productId)->quantity ?? 0), 'warehouses' => $rows->count(), 'alert' => (float) $rows->sum('quantity') <= 100];
         })->values();
 
-        return ['month' => $month, 'summary' => ['quantity' => (float) $balances->sum('quantity'), 'stock_value' => (float) $balances->sum('stock_value'), 'products' => $products->count(), 'warehouses' => $balances->pluck('warehouse_name')->unique()->count(), 'alerts' => $products->where('alert', true)->count()], 'fast_moving' => $products->sortByDesc('monthly_demand')->take(8)->values(), 'slow_moving' => $products->sortBy('monthly_demand')->take(8)->values(), 'alerts' => $products->where('alert', true)->sortBy('quantity')->values()];
+        return ['month' => $month, 'summary' => ['quantity' => (float) $balances->sum('quantity'), 'stock_value' => (float) $balances->sum('stock_value'), 'products' => $products->count(), 'warehouses' => $balances->pluck('warehouse_name')->unique()->count(), 'alerts' => $products->where('alert', true)->count()], 'fast_moving' => $products->sortByDesc('monthly_demand')->take(8)->values(), 'slow_moving' => $products->sortBy('monthly_demand')->take(8)->values(), 'inventory' => in_array('office.inventory.view', AppAccess::permissionsForRole($request->user()?->role), true) ? app(DashboardInventory::class)->current() : null, 'alerts' => $products->where('alert', true)->sortBy('quantity')->values()];
     }
 
     private function delivery(Request $request): array
@@ -187,19 +202,23 @@ class DashboardController extends Controller
         $month = Carbon::parse($from)->startOfMonth()->toDateString();
         $deliveries = DB::table('deliveries')->join('vehicles', 'deliveries.vehicle_id', '=', 'vehicles.id')->join('employees', 'deliveries.driver_id', '=', 'employees.id')->join('routes', 'deliveries.route_id', '=', 'routes.id')->whereBetween('deliveries.planned_date', [$from, $to])->get(['deliveries.*', 'vehicles.code as vehicle_code', 'vehicles.plate_no', 'employees.code as driver_code', 'employees.name as driver_name', 'routes.name as route_name']);
         $completedStatuses = ['delivered', 'partially_delivered'];
+        $nonCancelled = $deliveries->where('status', '!=', 'cancelled');
+        $completion = $nonCancelled->count()
+            ? round($nonCancelled->whereIn('status', $completedStatuses)->count() * 100 / $nonCancelled->count(), 1)
+            : null;
         $vehicleUsage = $deliveries->groupBy('vehicle_id')->map(function ($rows) {
             $first = $rows->first();
 
             return ['vehicle_id' => $first->vehicle_id, 'code' => $first->vehicle_code, 'plate_no' => $first->plate_no, 'deliveries' => $rows->count(), 'distance_km' => (float) $rows->sum('distance_km'), 'delivered_quantity' => (float) $rows->sum('delivered_quantity')];
         })->sortByDesc('deliveries')->values();
-        $drivers = $deliveries->groupBy('driver_id')->map(function ($rows) use ($completedStatuses) {
+        $drivers = $nonCancelled->groupBy('driver_id')->map(function ($rows) use ($completedStatuses) {
             $first = $rows->first();
 
             return ['driver_id' => $first->driver_id, 'code' => $first->driver_code, 'name' => $first->driver_name, 'route_name' => $first->route_name, 'deliveries' => $rows->count(), 'completed' => $rows->whereIn('status', $completedStatuses)->count(), 'delivered_quantity' => (float) $rows->sum('delivered_quantity'), 'returned_quantity' => (float) $rows->sum('returned_quantity'), 'damaged_quantity' => (float) $rows->sum('damaged_quantity'), 'completion_rate' => $rows->count() ? round($rows->whereIn('status', $completedStatuses)->count() / $rows->count() * 100, 1) : 0];
         })->sortByDesc('delivered_quantity')->values();
         $deliveryCost = (float) DB::table('vehicle_costs')->where('status', 'approved')->whereBetween('cost_date', [$from, $to])->sum('amount');
 
-        return ['month' => $month, 'summary' => ['deliveries' => $deliveries->count(), 'completed' => $deliveries->whereIn('status', $completedStatuses)->count(), 'active' => $deliveries->whereIn('status', ['assigned', 'loading', 'on_route'])->count(), 'delivered_quantity' => (float) $deliveries->sum('delivered_quantity'), 'distance_km' => (float) $deliveries->sum('distance_km'), 'delivery_cost' => $deliveryCost, 'vehicles_used' => $deliveries->pluck('vehicle_id')->unique()->count()], 'vehicle_usage' => $vehicleUsage, 'drivers' => $drivers];
+        return ['month' => $month, 'summary' => ['deliveries' => $deliveries->count(), 'non_cancelled_stops' => $nonCancelled->count(), 'completion_rate' => $completion, 'failed' => $nonCancelled->where('status', 'failed')->count(), 'partial' => $nonCancelled->where('status', 'partially_delivered')->count(), 'completed' => $deliveries->whereIn('status', $completedStatuses)->count(), 'active' => $deliveries->whereIn('status', ['assigned', 'loading', 'on_route'])->count(), 'delivered_quantity' => (float) $deliveries->sum('delivered_quantity'), 'distance_km' => (float) $deliveries->sum('distance_km'), 'delivery_cost' => $deliveryCost, 'vehicles_used' => $deliveries->pluck('vehicle_id')->unique()->count()], 'vehicle_usage' => $vehicleUsage, 'drivers' => $drivers];
     }
 
     private function finance(Request $request): array
@@ -514,7 +533,7 @@ class DashboardController extends Controller
         if ($request->boolean('refresh')) {
             return $callback();
         }
-        $key = 'valley:dashboard:'.$scope.':'.md5(json_encode($request->query()));
+        $key = 'valley:dashboard:'.$scope.':'.md5(json_encode([$request->user()?->role, $request->query()]));
 
         return Cache::remember($key, now()->addSeconds(60), $callback);
     }

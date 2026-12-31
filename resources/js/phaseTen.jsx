@@ -1,4 +1,5 @@
-import { officeLink } from './ui/reportPeriod';
+import { BusinessDashboard } from './BusinessDashboard';
+import { monthDates, officeLink } from './ui/reportPeriod';
 import { employeeTypeLabels } from './employeeTypes';
 import { FilterToolbar } from './ui/FilterToolbar';
 import { mobileText as mt } from './ui/mobileCopy.js';
@@ -11,7 +12,6 @@ import { ShellPageActions } from './components/ShellPageActions';
 import { MonthSelect } from './components/MonthSelect';
 
 const dashboardApi = (kind) => window.ValleyRuntime?.api?.dashboards ? `${window.ValleyRuntime.api.dashboards}/${kind}` : `/api/dashboards/${kind}`;
-const chartApi = (kind) => window.ValleyRuntime?.api?.dashboardCharts ? `${window.ValleyRuntime.api.dashboardCharts}/${kind}` : `/api/dashboard-charts/${kind}`;
 const mobileApi = () => window.ValleyRuntime?.api?.mobileDashboard || '/api/mobile/dashboard';
 const mobileKpiApi = () => window.ValleyRuntime?.api?.mobileKpi || '/api/mobile/kpi';
 const today = () => businessToday();
@@ -22,14 +22,6 @@ const units = (value) => value == null ? 'Not set' : `${number(value)} units`;
 const titleCase = (value) => employeeTypeLabels[value] || String(value || '—').replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
 const errorText = (error) => error.response?.data?.message || 'Dashboard data could not be loaded.';
 const tr = (locale, en, my) => locale === 'my' ? my : en;
-
-const definitions = {
-    owner: { title: 'Owner dashboard', my: 'ပိုင်ရှင် ဒက်ရှ်ဘုတ်', hint: 'Operational exceptions and report shortcuts.' },
-    sales: { title: 'Sales KPI', my: 'အရောင်း KPI', hint: 'Monthly target achievement, territory contribution, representative ranking, and customers.' },
-    stock: { title: 'Stock KPI', my: 'စတော့ KPI', hint: 'Warehouse value, available quantity, movement velocity, and replenishment alerts.' },
-    delivery: { title: 'Delivery KPI', my: 'ပို့ဆောင်ရေး KPI', hint: 'Completion, delivered volume, fleet usage, cost, and driver performance.' },
-    finance: { title: 'Finance KPI', my: 'ဘဏ္ဍာရေး KPI', hint: 'Submissions awaiting finance review.' },
-};
 
 function State({ loading, text }) {
     return <div className="workspace-state phase10-state">{loading ? <RefreshCw className="spin" size={22} /> : <AlertCircle size={22} />}<strong>{text}</strong></div>;
@@ -87,23 +79,22 @@ function Metric({ label, value, hint, tone = '', icon: Icon = ArrowUpRight }) {
     return <article className={`phase10-metric ${tone}`}><span className="phase10-metric-icon"><Icon size={16} /></span><div><small>{label}</small><strong>{value}</strong><span>{hint}</span></div></article>;
 }
 
-function BarChart({ title, hint, items = [], valueKey = 'value', secondaryKey, formatter = number, primaryLabel = 'Actual', secondaryLabel = 'Target' }) {
-    const max = Math.max(1, ...items.flatMap((item) => [Number(item[valueKey] || 0), Number(secondaryKey ? item[secondaryKey] || 0 : 0)]));
-    const barStyle = (value) => ({ height: `${Math.max(0, Number(value || 0)) / max * 100}%`, minHeight: Number(value) > 0 ? '3px' : 0 });
-    const description = (item) => `${item.label}: ${primaryLabel} ${formatter(item[valueKey])}${secondaryKey ? `; ${secondaryLabel} ${item[secondaryKey] == null ? 'Not set' : formatter(item[secondaryKey])}` : ''}`;
-    return <section className="phase10-panel phase10-chart"><header><div><h2>{title}</h2><span>{hint}</span></div><span className="phase10-live">Live KPI</span></header><div className="phase10-bars" role="img" aria-label={`${title}. ${items.map(description).join('. ')}`}>{items.length ? items.map((item, index) => <div className="phase10-bar-column" key={`${item.label}-${index}`} title={description(item)}><div className="phase10-bar-track">{secondaryKey && <i className="secondary" style={barStyle(item[secondaryKey])} />}<i style={barStyle(item[valueKey])} /></div><small>{item.label}</small></div>) : <span className="muted">No chart data</span>}</div>{secondaryKey && <footer><span><i className="legend-primary" />{primaryLabel}</span><span><i className="legend-secondary" />{secondaryLabel}</span></footer>}</section>;
+function ProductVolume({ items }) {
+    const max = Math.max(1, ...items.map((item) => Number(item.monthly_demand)));
+    return <section className="phase10-panel">
+        <header><div><h2>Top products by invoiced quantity</h2><span>Selected month · includes FOC</span></div></header>
+        {items.length ? <ol className="kpi-volume-list">{items.map((item) => (
+            <li key={item.product_id}>
+                <span>{item.product_name}<small>{item.sku}</small></span>
+                <progress aria-label={item.sku} value={item.monthly_demand} max={max} />
+                <strong>{number(item.monthly_demand)}</strong>
+            </li>
+        ))}</ol> : <p className="phase10-empty">No invoiced quantities for this period.</p>}
+    </section>;
 }
 
 function SignalPanel({ title, hint, items = [], empty = 'Everything is on track.' }) {
     return <section className="phase10-panel phase10-attention"><header><div><h2>{title}</h2><span>{hint}</span></div><AlertCircle size={18} /></header>{items.length ? items.map((item) => <div key={item.label}><span>{item.label}</span><strong className={item.tone || ''}>{item.value}</strong></div>) : <p className="phase10-empty">{empty}</p>}</section>;
-}
-
-function OwnerView({ data, charts }) {
-    const attention = Object.entries(data.attention || {}).filter(([, value]) => Number(value) > 0).map(([label, value]) => ({ label: titleCase(label), value, tone: 'warning' }));
-    return <div className="phase10-grid two">
-        <SignalPanel title="Needs attention" hint="Current operational exceptions" items={attention} />
-        <BarChart title="Invoice sales trend" hint="Invoice revenue by period" items={charts.sales_trend} formatter={money} />
-    </div>;
 }
 
 function SalesRepresentativeTable({ representatives = [], employeeHref, onNavigate }) {
@@ -158,36 +149,65 @@ function SalesRepresentativeTable({ representatives = [], employeeHref, onNaviga
 }
 
 function SalesView({ data, employeeHref, onNavigate }) {
-    const s = data.summary || {};
+    const s = data.summary;
     const hasTarget = Number(s.target) > 0;
-    const targetGap = Number(s.remaining_target || 0);
-    const belowTarget = Number(s.below_target || 0);
-    const topArea = [...(data.area_sales || [])].sort((a, b) => Number(b.sales || b.value || 0) - Number(a.sales || a.value || 0))[0];
-    const signals = [{ label: 'Remaining target', value: hasTarget ? units(targetGap) : 'Not set', tone: hasTarget ? targetGap > 0 ? 'warning' : 'success' : '' }, { label: 'Representatives below target', value: belowTarget, tone: belowTarget ? 'warning' : 'success' }, { label: 'Representatives without target', value: s.without_target || 0, tone: s.without_target ? 'warning' : '' }, { label: 'Leading territory', value: topArea?.area_name || topArea?.label || 'No sales yet' }];
-    return <><div className="phase10-metrics"><Metric label="Monthly sales" value={money(s.sales)} hint={`${s.orders || 0} invoiced orders`} tone="accent" icon={CircleDollarSign} /><Metric label="Net sales target" value={hasTarget ? units(s.target) : 'Not set'} hint={hasTarget ? `${number(s.achievement)}% achieved; ${units(s.net_quantity)} net sold` : 'Configure Staff KPI Targets'} icon={Target} /><Metric label={mt("New customers")} value={s.new_customers || 0} hint="Added during the selected month" icon={Users} /><Metric label="Territories" value={(data.area_sales || []).length} hint="Areas with sales" icon={ArrowUpRight} /></div>
+    const topArea = data.area_sales?.[0];
+    const signals = [
+        { label: 'Remaining assigned targets', value: hasTarget ? units(s.remaining_target) : 'Not set' },
+        { label: 'Representatives below target', value: number(s.below_target), tone: s.below_target ? 'warning' : 'success' },
+        { label: 'Representatives without targets', value: number(s.without_target), tone: s.without_target ? 'warning' : '' },
+        { label: 'Top sales territory', value: topArea?.label || 'No sales yet' },
+    ];
+    return <>
+        <div className="phase10-metrics">
+            <Metric label="Net units sold" value={number(s.net_quantity)} hint="After returns · FOC excluded" tone="accent" icon={Package} />
+            <Metric label="Target units" value={hasTarget ? number(s.target) : 'Not set'} hint="Assigned monthly targets" icon={Target} />
+            <Metric label="Sales achievement" value={hasTarget ? `${number(s.achievement)}%` : '—'} hint="Representatives with a target" icon={CircleGauge} />
+            <Metric label="Invoiced orders" value={number(s.orders)} hint="Orders contributing invoice sales" icon={ShoppingCart} />
+        </div>
         <SalesRepresentativeTable representatives={data.ranking} employeeHref={employeeHref} onNavigate={onNavigate} />
-        <SignalPanel title="Sales focus" hint="Items that need a quick review" items={signals} /></>;
+        <SignalPanel title="Sales focus" hint="Selected month" items={signals} />
+    </>;
 }
 
-function StockView({ data, charts }) {
-    const alertItems = (data.alerts || []).slice(0, 5).map((item) => ({
-        label: item.product_name || item.name || item.sku, value: `${number(item.quantity)} on hand`, tone: 'warning',
-    }));
-    return <div className="phase10-grid two">
-        <BarChart title="Top products by invoiced quantity" hint="Selected month" items={charts.movement} formatter={number} />
-        <SignalPanel title="Replenishment attention" hint={`${number(data.summary?.alerts)} current stock alerts`}
-            items={alertItems} empty="No current stock alerts." />
-    </div>;
+function StockView({ data, canViewStock }) {
+    const inventory = data.inventory;
+    return <>
+        {inventory && <div className="phase10-metrics">
+            <Metric label="Low-stock lines" value={number(inventory.low_stock_lines)} hint={`${inventory.threshold} or fewer available`} tone={inventory.low_stock_lines ? 'warning' : ''} icon={Package} />
+            <Metric label="Out-of-stock lines" value={number(inventory.out_of_stock_lines)} hint="Zero or negative available" tone={inventory.out_of_stock_lines ? 'danger' : ''} icon={AlertCircle} />
+            <Metric label="Reserved stock lines" value={number(inventory.reserved_lines)} hint="Product × warehouse" icon={Package} />
+            <Metric label="Active warehouses" value={number(inventory.warehouses)} hint="Current stock scope" icon={MapPinned} />
+        </div>}
+        <div className="phase10-grid wide">
+            {inventory && <section className="phase10-panel">
+                <header><div><h2>Replenishment priorities</h2><span>Live availability · lowest first</span></div></header>
+                <div className="master-table-wrap"><table className="master-table">
+                    <thead><tr><th>Product</th><th>Warehouse</th><th className="numeric">Available</th><th className="numeric">Reserved</th><th className="numeric">On hand</th></tr></thead>
+                    <tbody>{inventory.low_stock.length ? inventory.low_stock.map((item) => (
+                        <tr key={`${item.warehouse_id}-${item.product_id}`}>
+                            <th scope="row">{canViewStock
+                                ? <a href={officeLink('/stock/card', { warehouse_id: item.warehouse_id, product_id: item.product_id })}>{item.product_name}</a>
+                                : item.product_name}<span className="muted">{item.sku} · {item.unit}</span></th>
+                            <td>{item.warehouse_name}</td><td className="numeric"><strong>{number(item.available)}</strong></td>
+                            <td className="numeric">{number(item.reserved)}</td><td className="numeric">{number(item.total)}</td>
+                        </tr>
+                    )) : <tr><td colSpan={5}>No current stock lines need replenishment.</td></tr>}</tbody>
+                </table></div>
+            </section>}
+            <ProductVolume items={data.fast_moving.filter((item) => Number(item.monthly_demand) > 0)} />
+        </div>
+    </>;
 }
 
 function DeliveryView({ data }) {
-    const s = data.summary || {};
+    const s = data.summary;
     return <>
         <div className="phase10-metrics">
-            <Metric label="Stops" value={s.deliveries || 0} hint={`${s.active || 0} active`} tone="accent" icon={Truck} />
-            <Metric label={mt("Completed")} value={s.completed || 0} hint="Delivered or partial" tone="success" icon={CheckCircle2} />
+            <Metric label="Stops" value={s.non_cancelled_stops} hint={`${s.active || 0} active`} tone="accent" icon={Truck} />
+            <Metric label="Completion rate" value={s.completion_rate == null ? '—' : `${number(s.completion_rate)}%`} hint={`${number(s.completed)} delivered or partial`} icon={CheckCircle2} />
             <Metric label={mt("Delivered quantity")} value={number(s.delivered_quantity)} hint={`${number(s.distance_km)} km travelled`} icon={Package} />
-            <Metric label="Vehicles used" value={s.vehicles_used || 0} icon={Truck} />
+            <Metric label="Failed stops" value={number(s.failed)} hint={`${number(s.partial)} partially delivered`} tone={s.failed ? 'warning' : ''} icon={AlertCircle} />
         </div>
         <section className="master-panel">
             <div className="master-panel-heading"><h2>Driver performance</h2><span className="muted">By planned delivery date</span></div>
@@ -205,85 +225,80 @@ function DeliveryView({ data }) {
     </>;
 }
 
-function FinanceView({ data }) {
-    const pending = Object.entries(data.pending || {}).filter(([, value]) => Number(value) > 0).map(([label, value]) => ({ label: titleCase(label), value, tone: 'warning' }));
-    return <SignalPanel title="Pending finance review" hint="Current submissions awaiting action" items={pending} empty="No pending finance submissions." />;
-}
+const kpiTabs = [
+    { id: 'sales', label: 'Sales', icon: CircleGauge },
+    { id: 'stock', label: 'Stock', icon: Package },
+    { id: 'delivery', label: 'Delivery', icon: Truck },
+];
 
-export function OfficeKpiDashboard({ kind = 'owner', canViewFinance = true, canViewOperationsReport = false, canViewEmployees = false, canViewBooks = false, canViewStock = false, locale = 'en', onNavigate }) {
+export function OfficeKpiDashboard({ kind = 'owner', canViewOperationsReport = false, canViewEmployees = false, canViewStock = false, canViewDeliveries = false, locale = 'en', onNavigate }) {
     const [refresh, setRefresh] = useState(0);
-    const [state, setState] = useState({ loading: true, data: {}, charts: {}, error: '' });
+    const [state, setState] = useState({ loading: true });
     const dateToday = today();
     const currentMonth = dateToday.slice(0, 7);
-    const [selectedMonth, setSelectedMonth] = useState(null);
-    const combinedKpi = kind !== 'owner';
-    const month = combinedKpi ? selectedMonth ?? currentMonth : currentMonth;
-    const period = useMemo(() => {
-        const [year, monthNumber] = month.split('-').map(Number);
-        const lastDay = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
-        return {
-            date_from: `${month}-01`,
-            date_to: month === currentMonth ? dateToday : `${month}-${lastDay}`,
-        };
-    }, [month, currentMonth, dateToday]);
+    const [selectedMonth, setSelectedMonth] = useState(() => {
+        const linkedMonth = new URLSearchParams(window.location.search).get('month');
+        return /^\d{4}-(0[1-9]|1[0-2])$/.test(linkedMonth || '') && linkedMonth <= currentMonth ? linkedMonth : null;
+    });
+    const overview = kind === 'owner';
+    const month = selectedMonth ?? currentMonth;
+    const period = useMemo(() => ({
+        ...monthDates(month),
+        ...(month === currentMonth ? { date_to: dateToday } : {}),
+    }), [month, currentMonth, dateToday]);
+
+    const requestKey = `${kind}:${period.date_from}:${period.date_to}:${refresh}`;
+    const loading = state.loading || state.requestKey !== requestKey;
 
     useEffect(() => {
-        let active = true;
-        setState((value) => ({ ...value, loading: true, error: '' }));
-        Promise.all([
-            window.axios.get(dashboardApi(kind), { params: { ...period, refresh: 1 } }),
-            ['sales', 'delivery', 'finance'].includes(kind) ? Promise.resolve({ data: { data: {} } }) : window.axios.get(chartApi(kind), { params: { ...period, refresh: 1 } }),
-        ]).then(([summary, chart]) => active && setState({ loading: false, data: summary.data.data, charts: chart.data.data, error: '' }))
-            .catch((error) => active && setState({ loading: false, data: {}, charts: {}, error: errorText(error) }));
-        return () => { active = false; };
-    }, [kind, period, refresh]);
+        const request = new AbortController();
+        setState({ loading: true });
+        window.axios.get(dashboardApi(overview ? 'overview' : kind), { params: { ...period, refresh: refresh > 0 ? 1 : undefined }, signal: request.signal })
+            .then(({ data }) => setState({ requestKey, loading: false, data: data.data }))
+            .catch((error) => { if (!request.signal.aborted) setState({ requestKey, loading: false, error: errorText(error) }); });
+        return () => request.abort();
+    }, [overview, kind, period, refresh, requestKey]);
 
-    const definition = definitions[kind];
-    const officePath = window.ValleyRuntime?.routes?.office || '/office';
     const drilldowns = {
-        owner: { label: 'Profit / Loss', path: '/finance/profit-loss', icon: WalletCards },
-        sales: { label: 'View orders', path: '/orders', icon: ShoppingCart },
-        stock: { label: 'Review stock', path: '/stock/overview/movement', icon: Package },
-        delivery: { label: 'View trips', path: '/deliveries', icon: Truck },
-        finance: { label: 'Open profit & loss', path: '/finance/profit-loss', icon: WalletCards },
+        owner: { label: 'KPI dashboards', path: '/dashboards/kpis/sales', icon: CircleGauge, visible: true },
+        sales: { label: 'Sales breakdown', path: '/reports/operations', icon: ShoppingCart, visible: canViewOperationsReport },
+        stock: { label: 'Stock movement', path: '/stock/overview/movement', icon: Package, visible: canViewStock },
+        delivery: { label: 'Trip planning', path: '/deliveries', icon: Truck, visible: canViewDeliveries },
     };
     const drilldown = drilldowns[kind];
     const DrilldownIcon = drilldown.icon;
-    const navigateTo = (suffix) => onNavigate?.(`${officePath}${suffix}`);
-    const kpiTabs = [
-        { id: 'sales', label: 'Sales', icon: CircleGauge },
-        { id: 'stock', label: 'Stock', icon: Package },
-        { id: 'delivery', label: 'Delivery', icon: Truck },
-        { id: 'finance', label: 'Finance', icon: WalletCards },
-    ].filter((tab) => tab.id !== 'finance' || canViewFinance);
-    const openKpi = (nextKind) => navigateTo(`/dashboards/kpis/${nextKind}`);
+    const monthControl = <label className="phase10-kpi-month"><span>{mt('Month')}</span>
+        <MonthSelect value={month} throughMonth={currentMonth} onChange={(event) => setSelectedMonth(event.target.value)} />
+    </label>;
 
     return <section className="page phase10-page">
         <div className="master-heading phase10-heading">
             <div>
-                <p className="eyebrow">{tr(locale, 'Executive overview', 'စီမံခန့်ခွဲမှု အနှစ်ချုပ်')}</p>
-                <h1>{combinedKpi ? 'KPI dashboards' : tr(locale, definition.title, definition.my)}</h1>
-                <span className="muted">{combinedKpi ? 'Review sales, stock, delivery, and finance performance in one workspace.' : definition.hint}</span>
+                <h1>{overview ? tr(locale, 'Business overview', 'လုပ်ငန်းအခြေအနေ အနှစ်ချုပ်') : 'KPI dashboards'}</h1>
                 <span className="phase10-period"><CalendarDays size={13} />{period.date_from} to {period.date_to}</span>
             </div>
+            {overview && monthControl}
             <ShellPageActions>
-                <button className="button primary" type="button" onClick={() => navigateTo(`${drilldown.path}${kind === 'stock' || kind === 'finance' || kind === 'owner' ? `?month=${month}` : ''}`)}><DrilldownIcon size={15} />{drilldown.label}</button>
-                {(kind === 'owner' || kind === 'finance') && canViewBooks && <a className="button" href={officeLink('/finance/books/all', period)}>Cash flow</a>}
-                {kind === 'owner' && canViewStock && <a className="button" href={officeLink('/stock/overview/movement', { month })}>Stock movement</a>}
-                {canViewOperationsReport && kind === 'sales' && <a className="button" href={officeLink('/reports/operations')}>Sales breakdown</a>}
-                <button className="icon-button" type="button" aria-label="Refresh KPI overview" title="Refresh KPI overview" disabled={state.loading} onClick={() => setRefresh((value) => value + 1)}><RefreshCw className={state.loading ? 'spin' : ''} size={15} /></button>
+                {drilldown.visible && <a className="button" href={officeLink(drilldown.path, kind === 'sales' ? period : { month })}><DrilldownIcon size={15} />{drilldown.label}</a>}
+                <button className="icon-button" type="button" aria-label="Refresh dashboard" title="Refresh dashboard" disabled={loading}
+                    onClick={() => setRefresh((value) => value + 1)}><RefreshCw className={loading ? 'spin' : ''} size={15} /></button>
             </ShellPageActions>
         </div>
-        {combinedKpi && <div className="phase10-kpi-controls">
+        {!overview && <div className="phase10-kpi-controls">
             <nav className="customer-history-tabs phase10-kpi-tabs" aria-label="KPI dashboard">
-                {kpiTabs.map(({ id, label, icon: Icon }) => <button className={kind === id ? 'is-active' : ''} type="button" onClick={() => openKpi(id)} aria-current={kind === id ? 'page' : undefined} key={id}><Icon size={15} />{label} KPI</button>)}
+                {kpiTabs.map(({ id, label, icon: Icon }) => <button className={kind === id ? 'is-active' : ''} type="button"
+                    onClick={() => onNavigate?.(officeLink(`/dashboards/kpis/${id}`, { month }))} aria-current={kind === id ? 'page' : undefined} key={id}>
+                    <Icon size={15} />{label} KPI
+                </button>)}
             </nav>
-            <label className="phase10-kpi-month">
-                <span>{mt('Month')}</span>
-                <MonthSelect value={month} throughMonth={currentMonth} onChange={(event) => setSelectedMonth(event.target.value)} />
-            </label>
+            {monthControl}
         </div>}
-        {state.loading ? <State loading text="Calculating dashboard KPIs" /> : state.error ? <p className="inline-error"><AlertCircle size={15} />{state.error}</p> : <>{kind === 'owner' && <OwnerView data={state.data} charts={state.charts} />}{kind === 'sales' && <SalesView data={state.data} employeeHref={canViewEmployees && onNavigate ? (id) => `${officePath}/master/employees/${id}` : undefined} onNavigate={onNavigate} />}{kind === 'stock' && <StockView data={state.data} charts={state.charts} />}{kind === 'delivery' && <DeliveryView data={state.data} />}{kind === 'finance' && <FinanceView data={state.data} />}</>}
+        {loading ? <State loading text="Loading dashboard" /> : state.error ? <p className="inline-error"><AlertCircle size={15} />{state.error}</p> : <>
+            {overview && <BusinessDashboard data={state.data} month={month} canViewOperationsReport={canViewOperationsReport} />}
+            {kind === 'sales' && <SalesView data={state.data} employeeHref={canViewEmployees && onNavigate ? (id) => officeLink(`/master/employees/${id}`) : undefined} onNavigate={onNavigate} />}
+            {kind === 'stock' && <StockView data={state.data} canViewStock={canViewStock} />}
+            {kind === 'delivery' && <DeliveryView data={state.data} />}
+        </>}
     </section>;
 }
 

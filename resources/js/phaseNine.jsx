@@ -42,6 +42,15 @@ export function OperationsReportScreen({ locale = 'en' }) {
     const t = (label) => translate(label, locale);
     const [filters, setFilters] = usePageState('phaseNine:filters:1', { date_from: monthStart(), date_to: today(), route_id: '', customer_id: '', warehouse_id: '', employee_id: '', driver_id: '', vehicle_id: '' });
     const [applied, setApplied] = usePageState('phaseNine:applied:2', filters);
+    useEffect(() => {
+        const params = new URLSearchParams(window.location.search);
+        const from = params.get('date_from');
+        const to = params.get('date_to');
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(from || '') || !/^\d{4}-\d{2}-\d{2}$/.test(to || '') || from > to) return;
+        const next = { date_from: from, date_to: to, route_id: '', customer_id: '', warehouse_id: '', employee_id: '', driver_id: '', vehicle_id: '' };
+        setFilters(next);
+        setApplied(next);
+    }, []);
     const [state, setState] = useState({ loading: true, error: '', data: null });
     const [section, setSection] = usePageState('sales-breakdown-section', 'daily_totals');
 

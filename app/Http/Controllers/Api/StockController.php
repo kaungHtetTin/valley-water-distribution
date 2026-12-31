@@ -431,19 +431,7 @@ class StockController extends Controller
         }
 
         $filteredProductIds = (clone $productQuery)->reorder()->select('products.id');
-        $stock = DB::table('stock_balances')
-            ->whereIn('warehouse_id', $warehouseIds)
-            ->whereIn('product_id', clone $filteredProductIds)
-            ->selectRaw('warehouse_id, product_id, quantity AS on_hand, 0 AS reserved');
-        $reservations = StockReservation::query()
-            ->whereIn('deliveries.warehouse_id', $warehouseIds)
-            ->whereIn('delivery_items.product_id', clone $filteredProductIds)
-            ->selectRaw('deliveries.warehouse_id, delivery_items.product_id, 0 AS on_hand, delivery_items.planned_quantity AS reserved');
-        $confirmedOrders = StockReservation::orders()
-            ->whereIn('orders.reservation_warehouse_id', $warehouseIds)
-            ->whereIn('order_items.product_id', clone $filteredProductIds)
-            ->selectRaw('orders.reservation_warehouse_id AS warehouse_id, order_items.product_id, 0 AS on_hand, order_items.quantity AS reserved');
-        $balances = DB::query()->fromSub($stock->unionAll($reservations)->unionAll($confirmedOrders), 'warehouse_stock');
+        $balances = StockReservation::warehouseBalances($warehouseIds, $filteredProductIds);
 
         $warehouseTotals = (clone $balances)->groupBy('warehouse_id')
             ->selectRaw('warehouse_id, SUM(on_hand) AS total_quantity, SUM(reserved) AS reserved_quantity')

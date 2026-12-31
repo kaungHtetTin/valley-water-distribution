@@ -26,6 +26,46 @@ class PhaseTenDashboardTest extends TestCase
         parent::tearDown();
     }
 
+    public function test_business_overview_reconciles_profit_cash_and_live_inventory(): void
+    {
+        $this->seed(\Database\Seeders\DemoSeeder::class);
+        $this->actingAs(User::where('email', 'owner@valley.test')->firstOrFail());
+
+        foreach ([['cash', 'out'], ['bank', 'in']] as [$book, $direction]) {
+            DB::table('financial_transactions')->insert([
+                'code' => 'OVERVIEW-TRANSFER-'.$book,
+                'book_type' => $book,
+                'direction' => $direction,
+                'amount' => 42000,
+                'category' => 'transfer',
+                'description' => 'Cash to bank transfer',
+                'transaction_date' => '2026-08-15',
+            ]);
+        }
+
+        $query = '?date_from=2026-08-01&date_to=2026-08-17';
+        $profit = $this->getJson('/api/finance/profit-loss'.$query)->assertOk()->json('data');
+        $books = $this->getJson('/api/finance/books/all'.$query)->assertOk()->json('data.summary');
+        $overview = $this->getJson('/api/dashboards/overview'.$query)->assertOk()
+            ->assertJsonPath('data.period.date_to', '2026-08-17')
+            ->assertJsonPath('data.finance.net_sales', $profit['revenue'])
+            ->assertJsonPath('data.finance.net_profit', $profit['net_profit'])
+            ->assertJsonPath('data.finance.uncosted_records', $profit['uncosted_records'])
+            ->assertJsonPath('data.finance.costs', $profit['costs'])
+            ->assertJsonPath('data.finance.cash_flow', $books)
+            ->assertJsonStructure(['data' => ['sales', 'delivery', 'stock', 'people', 'attention']])
+            ->json('data');
+
+        $inventory = $this->getJson('/api/dashboards/stock'.$query)->assertOk()->json('data.inventory');
+        $this->assertSame($overview['stock'], $inventory);
+        foreach ($inventory['low_stock'] as $line) {
+            $stock = $this->getJson('/api/stock/balances?warehouse_id='.$line['warehouse_id'].'&product_id='.$line['product_id'])
+                ->assertOk()->json('data.items.0.stock_by_warehouse.'.$line['warehouse_id']);
+            $this->assertEquals($line['available'], $stock['available_quantity']);
+            $this->assertEquals($line['reserved'], $stock['reserved_quantity']);
+        }
+    }
+
     public function test_owner_dashboard_contains_all_required_kpis_and_cached_charts()
     {
         $this->seed(\Database\Seeders\DemoSeeder::class);
@@ -152,10 +192,12 @@ class PhaseTenDashboardTest extends TestCase
     {
         $this->seed(\Database\Seeders\DemoSeeder::class);
         $this->getJson('/api/dashboards/owner')->assertUnauthorized();
+        $this->getJson('/api/dashboards/overview')->assertUnauthorized();
         $this->getJson('/api/mobile/dashboard')->assertUnauthorized();
 
         $this->actingAs(User::where('email', 'client@valley.test')->firstOrFail());
         $this->getJson('/api/dashboards/owner')->assertForbidden();
+        $this->getJson('/api/dashboards/overview')->assertForbidden();
 
         $this->actingAs(User::where('email', 'owner@valley.test')->firstOrFail());
         $this->getJson('/api/mobile/dashboard')->assertForbidden();
