@@ -125,8 +125,7 @@ export function KpiReportsScreen() {
             {state.error && <div className="inline-error"><AlertCircle size={15} /> {state.error}</div>}
             {state.loading ? <ReportState icon={RefreshCw} title="Preparing KPI report" loading /> : state.data.reviews.length === 0 ? <ReportState icon={CircleGauge} title="No KPI results for this period" message="Choose another month, year, role, or employee." /> : (
                 <>
-                    <div className="metrics kpi-report-metrics">
-                        <div className="metric"><span>Reviews</span><strong>{summary.reviews}</strong><small>{periodLabel}</small></div>
+                    <div className="metrics kpi-report-metrics compact-summary">
                         <div className="metric"><span>Average score</span><strong>{number(summary.average_score)}%</strong><small>Across current view</small></div>
                         <div className="metric"><span>Bonus total</span><strong>{money(summary.bonus_total)}</strong><small>{summary.posted} posted to payroll</small></div>
                         <div className="metric"><span>Approval progress</span><strong>{summary.approved} / {summary.reviews}</strong><small>{number(summary.reviews ? summary.approved / summary.reviews * 100 : 0)}% approved</small></div>

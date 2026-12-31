@@ -84,6 +84,13 @@ const copy = {
         quantity: 'Quantity',
         receive: 'Receive',
         receipts: 'Stock receipts',
+        receiptValue: 'Receipt value',
+        issueValue: 'Issued stock value',
+        damageValue: 'Damaged stock value',
+        transferredQuantity: 'Quantity transferred',
+        transferValue: 'Transfer value',
+        closingBalance: 'Closing balance',
+        matchingRecords: 'Matching records',
         receiveHint: 'Record opening stock and warehouse receives before issue, transfer, and delivery workflows consume stock.',
         reference: 'Reference',
         refresh: 'Refresh',
@@ -173,9 +180,9 @@ const blankClosingForm = { warehouse_id: '', movement_date: businessToday(), ref
 const movementTypes = ['opening', 'receive', 'issue', 'damage'];
 const movementFilterTypes = ['opening', 'receive', 'issue', 'damage', 'transfer_out', 'transfer_in', 'adjustment', 'delivery_issue', 'delivery_issue_reversal', 'delivery_return', 'delivery_damage'];
 const movementModeConfig = {
-    receive: { title: 'receipts', hint: 'receiveHint', action: 'newReceive', panel: 'receipts', loading: 'loadingMovements', empty: 'emptyMovements', search: 'searchMovements', formTypes: ['opening', 'receive'], defaultType: 'receive', filterTypes: ['opening', 'receive'], fixedType: '' },
-    issue: { title: 'issues', hint: 'issueHint', action: 'newIssue', panel: 'newIssue', loading: 'loadingIssues', empty: 'emptyIssues', search: 'searchIssues', formTypes: ['issue'], defaultType: 'issue', filterTypes: ['issue', 'delivery_issue', 'delivery_issue_reversal'], fixedType: '', typeGroup: 'issue' },
-    damage: { title: 'damageStock', hint: 'damageStockHint', action: 'newDamageStock', panel: 'newDamageStock', loading: 'loadingDamage', empty: 'emptyDamage', search: 'searchDamage', formTypes: ['damage'], defaultType: 'damage', filterTypes: ['damage'], fixedType: 'damage' },
+    receive: { title: 'receipts', hint: 'receiveHint', action: 'newReceive', loading: 'loadingMovements', empty: 'emptyMovements', search: 'searchMovements', formTypes: ['opening', 'receive'], defaultType: 'receive', filterTypes: ['opening', 'receive'], fixedType: '' },
+    issue: { title: 'issues', hint: 'issueHint', action: 'newIssue', loading: 'loadingIssues', empty: 'emptyIssues', search: 'searchIssues', formTypes: ['issue'], defaultType: 'issue', filterTypes: ['issue', 'delivery_issue', 'delivery_issue_reversal'], fixedType: '', typeGroup: 'issue' },
+    damage: { title: 'damageStock', hint: 'damageStockHint', action: 'newDamageStock', loading: 'loadingDamage', empty: 'emptyDamage', search: 'searchDamage', formTypes: ['damage'], defaultType: 'damage', filterTypes: ['damage'], fixedType: 'damage' },
 };
 
 const adjustmentReasons = ['damage', 'expired', 'loss', 'internal_use', 'count_correction', 'found_stock', 'other'];
@@ -301,8 +308,13 @@ function StockDocumentTabs({ active }) {
 
 export function StockReceiveScreen({ locale, canManage = false, mode = 'receive', receiveForm = false, canViewSupplierLedger = false, onNavigate }) {
     const movementConfig = movementModeConfig[mode] || movementModeConfig.receive;
+    const isReceipt = mode === 'receive';
     const [meta, setMeta] = useState({ loading: true, warehouses: [], products: [], suppliers: [], error: '' });
     const [filters, setFilters] = usePageState('phaseFive:filters:1', { search: '', warehouse_id: '', product_id: '', supplier_id: '', type: movementConfig.fixedType || '', date: '', date_from: '', date_to: '' });
+    const isLoadingReversal = mode === 'issue' && filters.type === 'delivery_issue_reversal';
+    const showStockIn = isReceipt || (mode === 'issue' && (!filters.type || isLoadingReversal));
+    const showStockOut = !isReceipt && !isLoadingReversal;
+    const valueLabel = isReceipt ? 'receiptValue' : mode === 'damage' ? 'damageValue' : 'issueValue';
     const [state, setState] = useState({ loading: true, items: [], summary: {}, pageMeta: {}, error: '' });
     const [page, setPage] = usePageState('phaseFive:page:2', 1);
     const [refreshKey, setRefreshKey] = useState(0);
@@ -559,7 +571,6 @@ export function StockReceiveScreen({ locale, canManage = false, mode = 'receive'
         <section className="page stock-workspace">
             {!isSeparateReceiveForm && <><div className="master-heading">
                 <div>
-                    <p className="eyebrow">Phase 5 · Warehouse Stock</p>
                     <h1>{t(locale, movementConfig.title)}</h1>
                     <span className="muted">{t(locale, movementConfig.hint)}</span>
                 </div>
@@ -568,20 +579,14 @@ export function StockReceiveScreen({ locale, canManage = false, mode = 'receive'
 
             {mode === 'receive' && <StockDocumentTabs active="receive" />}
 
-            <div className="metrics stock-metrics">
-                <Metric label={t(locale, movementConfig.title)} value={number(state.summary.records_count)} hint={t(locale, 'products')} icon={Archive} />
-                <Metric label={t(locale, 'inQuantity')} value={number(state.summary.in_quantity)} hint={t(locale, 'quantity')} icon={Package} />
-                <Metric label={t(locale, 'outQuantity')} value={number(state.summary.out_quantity)} hint={t(locale, 'quantity')} icon={Package} />
-                <Metric label={t(locale, 'stockValue')} value={money(Math.abs(state.summary.stock_value || 0))} hint="MMK" icon={Archive} />
+            <div className="metrics stock-metrics compact-summary">
+                <Metric label={t(locale, movementConfig.title)} value={number(state.summary.records_count)} hint={t(locale, 'matchingRecords')} icon={Archive} />
+                {showStockIn && <Metric label={t(locale, 'inQuantity')} value={number(state.summary.in_quantity)} hint={t(locale, 'quantity')} icon={Package} />}
+                {showStockOut && <Metric label={t(locale, 'outQuantity')} value={number(state.summary.out_quantity)} hint={t(locale, 'quantity')} icon={Package} />}
+                <Metric label={t(locale, valueLabel)} value={money(Math.abs(state.summary.stock_value || 0))} icon={Archive} />
             </div>
 
-            <section className="master-panel">
-                <div className="master-panel-heading">
-                    <div>
-                        <p className="eyebrow">{t(locale, 'movements')}</p>
-                        <h2>{t(locale, movementConfig.panel)}</h2>
-                    </div>
-                </div>
+            <section className="master-panel" aria-label={t(locale, movementConfig.title)}>
                 <FilterToolbar as="div" className="master-toolbar stock-toolbar">
                     <label className="master-search"><Search size={14} /><input value={filters.search} placeholder={t(locale, movementConfig.search)} onChange={(event) => setFilters((current) => ({ ...current, search: event.target.value }))} /></label>
                     <select value={filters.warehouse_id} onChange={(event) => setFilters((current) => ({ ...current, warehouse_id: event.target.value }))}>
@@ -630,7 +635,7 @@ export function StockReceiveScreen({ locale, canManage = false, mode = 'receive'
                                         <th>{t(locale, 'cost')}</th>
                                         <th>{t(locale, 'stockValue')}</th>
                                     </tr>}
-                                    {isReceiveWizard && <tr><th>{t(locale, 'reference')}</th><th>{t(locale, 'supplier')}</th><th>{t(locale, 'warehouse')}</th><th>{t(locale, 'movementType')}</th><th>{t(locale, 'date')}</th><th>{t(locale, 'products')}</th><th>{t(locale, 'quantity')}</th><th>{t(locale, 'stockValue')}</th><th className="table-actions-header">{t(locale, 'actions')}</th></tr>}
+                                    {isReceiveWizard && <tr><th>{t(locale, 'reference')}</th><th>{t(locale, 'supplier')}</th><th>{t(locale, 'warehouse')}</th><th>{t(locale, 'movementType')}</th><th>{t(locale, 'date')}</th><th>{t(locale, 'products')}</th><th>{t(locale, 'quantity')}</th><th>{t(locale, 'receiptValue')}</th><th className="table-actions-header">{t(locale, 'actions')}</th></tr>}
                                 </thead>
                                 <tbody>
                                     {state.items.map((movement) => isReceiveWizard ? (
@@ -640,7 +645,7 @@ export function StockReceiveScreen({ locale, canManage = false, mode = 'receive'
                                             <td><strong>{movement.warehouse_code}</strong><span className="muted">{movement.warehouse_name}</span></td>
                                             <td><StatusBadge status={movement.movement_type} locale={locale} /></td>
                                             <td>{formatDate(movement.movement_date)}</td>
-                                            <td><strong>{number(movement.products_count)}</strong><span className="muted">{t(locale, 'products')}</span></td>
+                                            <td><strong>{number(movement.products_count)}</strong></td>
                                             <td className="numeric">{number(movement.total_quantity)}</td>
                                             <td className="numeric"><strong>{money(movement.total_value)}</strong></td>
                                             <td className="table-actions-cell"><div className="row-actions"><button className="icon-button" type="button" title="View receipt" aria-label={`View ${movement.document_code}`} disabled={receiptBusy} onClick={() => loadReceipt(movement.document_code)}><Eye size={16} /></button>{canManage && <><button className="icon-button" type="button" title="Edit receipt" aria-label={`Edit ${movement.document_code}`} disabled={receiptBusy || meta.loading} onClick={() => loadReceipt(movement.document_code, true)}><Pencil size={16} /></button><button className="icon-button danger" type="button" title="Delete receipt" aria-label={`Delete ${movement.document_code}`} disabled={receiptBusy} onClick={() => { setReceiptError(''); setDeleteReceipt(movement); }}><Trash2 size={16} /></button></>}<button className="icon-button" type="button" title="Print stock receipt" aria-label={`Print ${movement.document_code}`} onClick={() => printStockDocument('stock_receipt', movement.document_code)}><Printer size={16} /></button></div></td>
@@ -848,7 +853,7 @@ export function StockAdjustmentScreen({ locale, canManage = false, creating = fa
                 <Metric label={t(locale, 'adjustments')} value={number(state.summary.records_count)} hint={t(locale, 'movements')} icon={SlidersHorizontal} />
                 <Metric label={t(locale, 'addStock')} value={number(state.summary.in_quantity)} hint={t(locale, 'quantity')} icon={Package} />
                 <Metric label={t(locale, 'removeStock')} value={number(state.summary.out_quantity)} hint={t(locale, 'quantity')} icon={Package} />
-                <Metric label={t(locale, 'adjustedValue')} value={money(Math.abs(state.summary.stock_value || 0))} hint="MMK" icon={Archive} />
+                <Metric label={t(locale, 'adjustedValue')} value={money(Math.abs(state.summary.stock_value || 0))} icon={Archive} />
             </div>
 
             <section className="master-panel">
@@ -1328,7 +1333,6 @@ function StockBalanceOverview({ view = 'balance', locale, onNavigate }) {
         <section className="page stock-workspace">
             <div className="master-heading">
                 <div>
-                    <p className="eyebrow">Phase 5 {'\u00b7'} Warehouse Stock</p>
                     <h1>Stock overview</h1>
                     <span className="muted">Review current quantities and inventory value by product and warehouse.</span>
                 </div>
@@ -1547,7 +1551,6 @@ export function StockTransferScreen({ locale, canManage = false, transferForm = 
         <section className="page stock-workspace">
             {!transferForm && <><div className="master-heading">
                 <div>
-                    <p className="eyebrow">Phase 5 · Warehouse Stock</p>
                     <h1>{t(locale, 'transfer')}</h1>
                     <span className="muted">{t(locale, 'transferHint')}</span>
                 </div>
@@ -1556,10 +1559,10 @@ export function StockTransferScreen({ locale, canManage = false, transferForm = 
 
             <StockDocumentTabs active="transfers" />
 
-            <div className="metrics stock-metrics">
-                <Metric label={t(locale, 'transfer')} value={number(state.summary.records_count)} hint={t(locale, 'movements')} icon={Archive} />
-                <Metric label={t(locale, 'outQuantity')} value={number(state.summary.out_quantity)} hint={t(locale, 'source')} icon={Package} />
-                <Metric label={t(locale, 'stockValue')} value={money(Math.abs(state.summary.stock_value || 0))} hint="MMK" icon={Archive} />
+            <div className="metrics stock-metrics compact-summary">
+                <Metric label={t(locale, 'transfer')} value={number(state.summary.records_count)} hint={t(locale, 'matchingRecords')} icon={Archive} />
+                <Metric label={t(locale, 'transferredQuantity')} value={number(state.summary.out_quantity)} icon={Package} />
+                <Metric label={t(locale, 'transferValue')} value={money(Math.abs(state.summary.stock_value || 0))} icon={Archive} />
             </div>
 
             <section className="master-panel">
@@ -1740,7 +1743,6 @@ export function StockCardScreen({ locale, canViewDeliveries = false }) {
         <section className="page stock-workspace">
             <div className="master-heading">
                 <div>
-                    <p className="eyebrow">Phase 5 · Warehouse Stock</p>
                     <h1>{t(locale, 'stockCard')}</h1>
                     <span className="muted">{t(locale, 'cardHint')}</span>
                 </div>
@@ -1751,7 +1753,7 @@ export function StockCardScreen({ locale, canViewDeliveries = false }) {
                 <Metric label={t(locale, 'openingBalance')} value={number(state.summary.opening_balance)} hint={state.product?.unit || t(locale, 'unit')} icon={Archive} />
                 <Metric label={t(locale, 'inQuantity')} value={number(state.summary.in_quantity)} hint={state.product?.unit || t(locale, 'unit')} icon={Package} />
                 <Metric label={t(locale, 'outQuantity')} value={number(state.summary.out_quantity)} hint={state.product?.unit || t(locale, 'unit')} icon={Package} />
-                <Metric label={t(locale, 'totalQuantity')} value={number(state.summary.closing_balance)} hint={state.product?.unit || t(locale, 'unit')} icon={Archive} />
+                <Metric label={t(locale, 'closingBalance')} value={number(state.summary.closing_balance)} hint={state.product?.unit || t(locale, 'unit')} icon={Archive} />
             </div>
 
             <section className="master-panel">
@@ -1823,7 +1825,7 @@ export function StockCardScreen({ locale, canViewDeliveries = false }) {
 }
 
 function Metric({ label, value, hint, icon: Icon }) {
-    return <article className="metric"><span>{label}</span><strong>{value}</strong><small>{hint}</small><Icon size={18} /></article>;
+    return <article className="metric"><span>{label}</span><strong>{value}</strong>{hint && <small>{hint}</small>}<Icon size={18} /></article>;
 }
 
 function WorkspaceState({ icon: Icon, title, action, actionLabel, loading = false }) {

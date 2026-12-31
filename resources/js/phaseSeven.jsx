@@ -45,13 +45,23 @@ const my = {
 };
 const tx = (locale, value) => locale === 'my' ? my[value] || value : value;
 
+function ReviewMetrics({ label, icon, summary, status }) {
+    return <div className="metrics finance-metrics compact-summary">
+        <Metric icon={icon} label={label} value={money(summary.total_amount)} hint={`${summary.records_count || 0} records`} />
+        {!status && <>
+            <Metric icon={BadgeCheck} label={mt("Approved")} value={money(summary.approved_amount)} hint="Posted to books" />
+            <Metric icon={CalendarDays} label="Waiting review" value={money(summary.submitted_amount)} />
+        </>}
+    </div>;
+}
+
 function Heading({ eyebrow = 'Phase 7 · Finance', title, hint, action }) {
     const locale = window.localStorage.getItem('valley-locale') || 'en';
     return <div className="master-heading"><div><p className="eyebrow">{eyebrow}</p><h1>{tx(locale, title)}</h1><span className="muted">{hint}</span></div><ShellPageActions>{action}</ShellPageActions></div>;
 }
 
 function Metric({ icon: Icon, label: text, value, hint }) {
-    return <article className="metric finance-metric"><span><Icon size={16} />{text}</span><strong>{value}</strong><small>{hint}</small></article>;
+    return <article className="metric finance-metric"><span><Icon size={16} />{text}</span><strong>{value}</strong>{hint && <small>{hint}</small>}</article>;
 }
 
 function State({ loading, text }) {
@@ -425,7 +435,7 @@ function LegacyFinanceCollectionsScreen({ outdoor = false, canCreate = false, ca
         {success && <p className="inline-success"><BadgeCheck size={14} />{success}</p>}
         {state.error && <p className="inline-error"><AlertCircle size={14} />{state.error}</p>}
         {outdoor && <section className={`cash-handover-launcher ${cashHandovers.length ? '' : 'is-clear'}`}><span className="cash-handover-launcher-icon">{cashHandovers.length ? <Banknote size={19} /> : <BadgeCheck size={19} />}</span><div><strong>{cashHandovers.length ? 'Driver cash waiting for Office' : 'All driver cash received'}</strong><small>{cashHandovers.length ? `${cashHandovers.length} drivers · ${pendingReceiptCount} receipts` : 'There are no pending driver cash handovers.'}</small></div>{cashHandovers.length ? <strong className="cash-handover-launcher-amount">{money(pendingHandoverAmount)}</strong> : null}{canReceive && <button className="button primary" type="button" onClick={() => { setSuccess(''); setState((current) => ({ ...current, error: '' })); setHandoverOpen(true); }}><Banknote size={15} />Cash handover</button>}</section>}
-        <div className="metrics finance-metrics"><Metric icon={WalletCards} label="Collection value" value={money(state.summary.total_amount)} hint={`${state.summary.records_count || 0} records`} /><Metric icon={BadgeCheck} label={mt("Approved")} value={money(state.summary.approved_amount)} hint="Posted to books" /><Metric icon={CalendarDays} label={mt("Submitted")} value={money(state.summary.submitted_amount)} hint="Waiting for review" /><Metric icon={CircleDollarSign} label="Average receipt" value={money((state.summary.total_amount || 0) / Math.max(state.summary.records_count || 0, 1))} hint="Across current view" /></div>
+        <ReviewMetrics label="Collection value" icon={WalletCards} summary={state.summary} status={filters.status} />
         <section className="master-panel"><FilterToolbar as="div" className="master-toolbar outdoor-collection-filter-toolbar">
             <label className="master-search"><Search size={14} /><input placeholder="Search receipt, customer, invoice or employee" value={filters.search} onChange={(event) => setFilters((current) => ({ ...current, search: event.target.value, page: 1 }))} /></label>
             <Field label={<span>Date from</span>}><input type="date" value={filters.date_from} onChange={(event) => setFilters((current) => ({ ...current, date_from: event.target.value, page: 1 }))} /></Field>
@@ -493,11 +503,7 @@ function OfficePaymentsScreen({ canCreate, canReview }) {
 
     return <section className="page finance-page">
         <Heading title="Payments" hint="Record customer payments and review the complete payment history." action={canCreate && <button className="button primary" type="button" onClick={() => setOpen(true)}><Plus size={15} />Record payment</button>} />
-        <div className="metrics finance-metrics finance-metrics-three">
-            <Metric icon={WalletCards} label="Payments" value={money(state.summary.total_amount)} hint={`${state.summary.records_count || 0} records`} />
-            <Metric icon={BadgeCheck} label={mt("Approved")} value={money(state.summary.approved_amount)} hint="Posted to cash or bank" />
-            <Metric icon={CalendarDays} label="Waiting review" value={money(state.summary.submitted_amount)} hint="Field payments" />
-        </div>
+        <ReviewMetrics label="Payments" icon={WalletCards} summary={state.summary} status={filters.status} />
         <section className="master-panel">
             <FilterToolbar as="div" className="master-toolbar payment-filter-toolbar">
                 <label className="master-search"><Search size={14} /><input placeholder="Search payment or customer" value={filters.search} onChange={(event) => setFilters((current) => ({ ...current, search: event.target.value, page: 1 }))} /></label>
@@ -779,12 +785,7 @@ export function FinanceExpensesScreen({ expenseType = 'daily', canCreate = false
             hint="Record and review routine office costs and employee field expenses in one workspace."
             action={canCreate && <button className="button primary" type="button" onClick={openCreate}><Plus size={15} />New expense</button>}
         />
-        <div className="metrics finance-metrics">
-            <Metric icon={CreditCard} label="Expense value" value={money(state.summary.total_amount)} hint={`${state.summary.records_count || 0} records`} />
-            <Metric icon={BadgeCheck} label={mt("Approved")} value={money(state.summary.approved_amount)} hint="Posted to books" />
-            <Metric icon={CalendarDays} label={mt("Submitted")} value={money(state.summary.submitted_amount)} hint="Waiting for review" />
-            <Metric icon={CircleDollarSign} label="Average cost" value={money((state.summary.total_amount || 0) / Math.max(state.summary.records_count || 0, 1))} hint="Across current view" />
-        </div>
+        <ReviewMetrics label="Expense value" icon={CreditCard} summary={state.summary} status={filters.status} />
         <section className="master-panel finance-expenses-workspace">
             <nav className="customer-history-tabs finance-expense-tabs" aria-label="Expense type">
                 <button className={!outdoor ? 'is-active' : ''} type="button" onClick={() => openExpenseType('daily')} aria-current={!outdoor ? 'page' : undefined}><CreditCard size={15} />Daily expenses</button>

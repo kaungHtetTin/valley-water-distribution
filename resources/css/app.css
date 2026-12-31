@@ -17745,3 +17745,13 @@ body.filter-drawer-open::after {
         color: var(--color-text);
     }
 }
+
+
+/* Keep scoped summary cards aligned when a page has fewer metrics. */
+.app-root[data-app='office'] .metrics.compact-summary {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 164px), 1fr));
+}
+
+.app-root[data-app='office'] .metrics.compact-summary:has(> .metric:only-child) {
+    grid-template-columns: minmax(min(100%, 164px), 320px);
+}

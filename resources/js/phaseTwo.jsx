@@ -486,18 +486,6 @@ export function AttendanceRecordsScreen({ locale, user, detailId = null, onNavig
         return () => { mounted = false; window.clearTimeout(timer); };
     }, [filters, locale, page, refreshKey]);
 
-    const summary = useMemo(() => {
-        const accepted = state.items.filter((item) => ['accepted', 'late'].includes(item.status)).length;
-        const rejected = state.items.filter((item) => item.status === 'rejected').length;
-        const gpsDenied = state.items.filter((item) => item.rejection_reason === 'gps_denied').length;
-        return [
-            [t(locale, 'total'), state.meta.total ?? state.items.length, t(locale, 'attendanceRecords')],
-            [t(locale, 'accepted'), accepted, t(locale, 'status')],
-            [t(locale, 'rejected'), rejected, t(locale, 'status')],
-            [t(locale, 'gpsDenied'), gpsDenied, t(locale, 'reason')],
-        ];
-    }, [locale, state.items, state.meta.total]);
-
     if (detailId) return viewing ? <><AttendanceRecordDetailPage record={viewing} locale={locale} onClose={() => onNavigate?.(listPath)} approvalAction={canApprove && viewing.status === 'late' ? <button className="button primary" disabled={approving !== null} onClick={() => approveFull(viewing)}>{approvalLabel}</button> : null} />{state.error && <div className="inline-error" role="alert">{state.error}</div>}</> : <WorkspaceState icon={state.error ? AlertCircle : RefreshCw} title={state.error || t(locale, 'loading')} loading={!state.error} />;
 
     return (
@@ -509,10 +497,6 @@ export function AttendanceRecordsScreen({ locale, user, detailId = null, onNavig
                     <span className="muted">{t(locale, 'attendanceRecordsHint')}</span>
                 </div>
                 <ShellPageActions><button className="button" type="button" onClick={() => setRefreshKey((key) => key + 1)}><RefreshCw size={15} /> {t(locale, 'refresh')}</button></ShellPageActions>
-            </div>
-
-            <div className="metrics attendance-metrics">
-                {summary.map(([label, value, hint]) => <div className="metric" key={label}><span>{label}</span><strong>{value}</strong><small>{hint}</small></div>)}
             </div>
 
             <div className="master-panel">

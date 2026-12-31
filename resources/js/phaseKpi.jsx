@@ -401,10 +401,10 @@ export function KpiReviewsScreen({ canManage = false, canApprove = canManage }) 
                 </label>
             </div>
 
-            <div className="metrics kpi-review-metrics">
+            <div className="metrics kpi-review-metrics compact-summary">
                 <div className="metric"><span>Employees</span><strong>{summary.total || 0}</strong><small>{filters.month}</small></div>
-                <div className="metric"><span>Draft</span><strong>{summary.draft || 0}</strong><small>Being prepared</small></div>
-                <div className="metric"><span>Waiting approval</span><strong>{summary.submitted || 0}</strong><small>Submitted</small></div>
+                {!filters.status && <div className="metric"><span>Draft</span><strong>{summary.draft || 0}</strong><small>Being prepared</small></div>}
+                {!filters.status && <div className="metric"><span>Waiting approval</span><strong>{summary.submitted || 0}</strong><small>Submitted</small></div>}
                 <div className="metric"><span>Projected bonus</span><strong>{money(summary.bonus_total)}</strong><small>{summary.posted || 0} posted to payroll</small></div>
             </div>
 

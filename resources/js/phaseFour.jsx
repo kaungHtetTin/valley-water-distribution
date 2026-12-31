@@ -592,18 +592,17 @@ export function OrdersScreen({ locale, canManage = false, creating = false, edit
         <section className="master-workspace order-workspace">
             <div className="master-heading">
                 <div>
-                    <p className="eyebrow">{t(locale, 'orders')}</p>
                     <h1>{t(locale, 'orders')}</h1>
                     <span className="muted">{t(locale, 'ordersHint')}</span>
                 </div>
                 <ShellPageActions>{canManage && <button className="button primary" type="button" disabled={meta.loading} onClick={openForm}><Plus size={16} /> {t(locale, 'newOrder')}</button>}</ShellPageActions>
             </div>
 
-            <div className="metrics order-metrics">
-                <div className="metric"><span>{t(locale, 'orders')}</span><strong>{Number(state.summary.orders_count || 0)}</strong><small>{t(locale, 'allStatuses')}</small></div>
-                <div className="metric"><span>{t(locale, 'totalAmount')}</span><strong>{money(state.summary.total_amount)}</strong><small>{t(locale, 'subtotal')}</small></div>
-                <div className="metric"><span>{t(locale, 'pending')}</span><strong>{Number(state.summary.pending_count || 0)}</strong><small>{t(locale, 'confirmOrder')}</small></div>
-                <div className="metric"><span>{t(locale, 'invoiced')}</span><strong>{Number(state.summary.ready_count || 0)}</strong><small>{t(locale, 'route')}</small></div>
+            <div className="metrics order-metrics compact-summary">
+                <div className="metric"><span>{t(locale, 'orders')}</span><strong>{Number(state.summary.orders_count || 0)}</strong></div>
+                <div className="metric"><span>{t(locale, 'totalAmount')}</span><strong>{money(state.summary.total_amount)}</strong></div>
+                {!filters.status && <div className="metric"><span>{t(locale, 'pending')}</span><strong>{Number(state.summary.pending_count || 0)}</strong><small>{t(locale, 'confirmOrder')}</small></div>}
+                {!filters.status && <div className="metric"><span>{t(locale, 'invoiced')}</span><strong>{Number(state.summary.ready_count || 0)}</strong><small>{t(locale, 'route')}</small></div>}
             </div>
 
             <div className="master-panel">
@@ -1021,18 +1020,17 @@ export function InvoicesScreen({ locale, canManage = false, canViewDeliveries = 
         <section className="master-workspace invoice-workspace">
             <div className="master-heading">
                 <div>
-                    <p className="eyebrow">{t(locale, 'invoices')}</p>
                     <h1>{t(locale, 'invoices')}</h1>
                     <span className="muted">{t(locale, 'invoicesHint')}</span>
                 </div>
                 <ShellPageActions><button className="icon-button" type="button" aria-label={t(locale, 'refresh')} title={t(locale, 'refresh')} onClick={() => setRefreshKey((key) => key + 1)}><RefreshCw size={15} /></button></ShellPageActions>
             </div>
 
-            <div className="metrics invoice-metrics">
-                <div className="metric"><span>{t(locale, 'invoices')}</span><strong>{Number(state.summary.invoices_count || 0)}</strong><small>{t(locale, 'allStatuses')}</small></div>
-                <div className="metric"><span>{t(locale, 'totalAmount')}</span><strong>{money(state.summary.total_amount)}</strong><small>{t(locale, 'subtotal')}</small></div>
-                <div className="metric"><span>{t(locale, 'draft')}</span><strong>{Number(state.summary.draft_count || 0)}</strong><small>{t(locale, 'createInvoice')}</small></div>
-                <div className="metric"><span>{t(locale, 'issued')}</span><strong>{Number(state.summary.issued_count || 0)}</strong><small>{t(locale, 'status')}</small></div>
+            <div className="metrics invoice-metrics compact-summary">
+                <div className="metric"><span>{t(locale, 'invoices')}</span><strong>{Number(state.summary.invoices_count || 0)}</strong></div>
+                <div className="metric"><span>{t(locale, 'totalAmount')}</span><strong>{money(state.summary.total_amount)}</strong></div>
+                {!filters.status && <div className="metric"><span>{t(locale, 'draft')}</span><strong>{Number(state.summary.draft_count || 0)}</strong><small>{t(locale, 'createInvoice')}</small></div>}
+                {!filters.status && <div className="metric"><span>{t(locale, 'issued')}</span><strong>{Number(state.summary.issued_count || 0)}</strong><small>{t(locale, 'status')}</small></div>}
             </div>
 
             <div className="master-panel">
@@ -1526,7 +1524,6 @@ export function MobileOrdersScreen({ appId, locale, initialMode = 'list', editOr
             {mode === 'form' && <ShellBackButton label={wizardStep > 1 ? mt("Previous step") : t(locale, 'cancel')} onClick={() => wizardStep > 1 ? setWizardStep((current) => current - 1) : toggleMode()} />}
             <div className="mobile-master-heading">
                 <div>
-                    <p className="eyebrow">{t(locale, 'orders')}</p>
                     <h1>{mode === 'form' ? (editOrderId ? t(locale, 'editOrder') : t(locale, 'newOrder')) : t(locale, 'orderHistory')}</h1>
                     <span className="muted">{meta.app === 'sales' ? t(locale, 'customers') : t(locale, 'mobileOrdersHint')}</span>
                 </div>

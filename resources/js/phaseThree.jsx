@@ -287,9 +287,9 @@ export function PayrollDraftsScreen({ locale, canPrepare = false, canApprove = f
 
             <div className="metrics payroll-metrics">
                 <div className="metric"><span>{t(locale, 'totalEmployees')}</span><strong>{totals.employees}</strong><small>{filters.month}</small></div>
-                <div className="metric"><span>{t(locale, 'grossPay')}</span><strong>{money(totals.gross)}</strong><small>{t(locale, 'totalCost')}</small></div>
+                <div className="metric"><span>{t(locale, 'grossPay')}</span><strong>{money(totals.gross)}</strong></div>
                 <div className="metric"><span>{t(locale, 'deductions')}</span><strong>{money(totals.deductions)}</strong><small>{t(locale, 'payroll')}</small></div>
-                <div className="metric"><span>{t(locale, 'netPay')}</span><strong>{money(totals.net)}</strong><small>{t(locale, 'totalCost')}</small></div>
+                <div className="metric"><span>{t(locale, 'netPay')}</span><strong>{money(totals.net)}</strong></div>
             </div>
 
             <div className="master-panel">
@@ -452,12 +452,6 @@ export function PayrollAdjustmentsScreen({ locale, canManage = false }) {
         }
     };
 
-    const totals = state.items.reduce((carry, item) => {
-        const amount = Number(item.amount || 0);
-        return item.adjustment_type === 'advance'
-            ? { ...carry, deductions: carry.deductions + amount, count: carry.count + 1 }
-            : { ...carry, additions: carry.additions + amount, count: carry.count + 1 };
-    }, { additions: 0, deductions: 0, count: 0 });
     const showAdjustmentActions = canManage && state.items.some((adjustment) => !adjustment.source);
 
     return (
@@ -469,13 +463,6 @@ export function PayrollAdjustmentsScreen({ locale, canManage = false }) {
                     <span className="muted">{t(locale, 'adjustmentHint')}</span>
                 </div>
                 <ShellPageActions>{canManage && <button className="button primary" type="button" onClick={() => openForm()}><Plus size={16} /> {t(locale, 'adjustment')}</button>}</ShellPageActions>
-            </div>
-
-            <div className="metrics payroll-metrics">
-                <div className="metric"><span>{t(locale, 'records')}</span><strong>{totals.count}</strong><small>{filters.month || t(locale, 'allStatuses')}</small></div>
-                <div className="metric"><span>{t(locale, 'grossPay')}</span><strong>{money(totals.additions)}</strong><small>{t(locale, 'allowance')} / {t(locale, 'incentive')} / {t(locale, 'ot')}</small></div>
-                <div className="metric"><span>{t(locale, 'deductions')}</span><strong>{money(totals.deductions)}</strong><small>{t(locale, 'advance')}</small></div>
-                <div className="metric"><span>{t(locale, 'netPay')}</span><strong>{money(totals.additions - totals.deductions)}</strong><small>{t(locale, 'payroll')}</small></div>
             </div>
 
             <div className="master-panel">
