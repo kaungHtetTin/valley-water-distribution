@@ -1,0 +1,1 @@
+function e(e){let[t,n]=e.split(`-`).map(Number),r=new Date(Date.UTC(t,n,0)).getUTCDate();return{date_from:`${e}-01`,date_to:`${e}-${r}`}}function t(e,t={}){let n=new URLSearchParams(Object.entries(t).filter(([,e])=>e));return`${window.ValleyRuntime?.routes?.office||`/office`}${e}${n.size?`?${n}`:``}`}export{t as n,e as t};

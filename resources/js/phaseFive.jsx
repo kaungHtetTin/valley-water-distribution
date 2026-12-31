@@ -1,4 +1,5 @@
 import { PaginationButton } from './components/PaginationButton';
+import { officeLink } from './ui/reportPeriod';
 import { FilterToolbar } from './ui/FilterToolbar';
 import { formatDate as uiDate, formatDateTime as uiDateTime, currentLocale, businessToday, formatMoney as uiMoney } from './ui/format.js';
 import { usePageState, useUpdateEffect } from './ui/usePageState';
@@ -289,7 +290,16 @@ function printStockDocument(type, documentCode) {
     });
 }
 
-export function StockReceiveScreen({ locale, canManage = false, mode = 'receive', receiveForm = false, onNavigate }) {
+function StockDocumentTabs({ active }) {
+    return <nav className="customer-history-tabs" aria-label="Stock documents">
+        {[['receive', 'Receipts'], ['transfers', 'Transfers'], ['adjustments', 'Adjustments']].map(([id, label]) => (
+            <a key={id} className={active === id ? 'is-active' : ''} aria-current={active === id ? 'page' : undefined}
+                href={officeLink(`/stock/${id}`)}>{label}</a>
+        ))}
+    </nav>;
+}
+
+export function StockReceiveScreen({ locale, canManage = false, mode = 'receive', receiveForm = false, canViewSupplierLedger = false, onNavigate }) {
     const movementConfig = movementModeConfig[mode] || movementModeConfig.receive;
     const [meta, setMeta] = useState({ loading: true, warehouses: [], products: [], suppliers: [], error: '' });
     const [filters, setFilters] = usePageState('phaseFive:filters:1', { search: '', warehouse_id: '', product_id: '', supplier_id: '', type: movementConfig.fixedType || '', date: '', date_from: '', date_to: '' });
@@ -371,6 +381,11 @@ export function StockReceiveScreen({ locale, canManage = false, mode = 'receive'
         } catch (error) { setReceiptError(requestMessage(error)); }
         finally { setReceiptBusy(false); }
     };
+
+    useEffect(() => {
+        const code = new URLSearchParams(window.location.search).get('receipt');
+        if (mode === 'receive' && code) loadReceipt(code);
+    }, [mode]);
 
     const confirmDeleteReceipt = async () => {
         setReceiptBusy(true);
@@ -551,6 +566,8 @@ export function StockReceiveScreen({ locale, canManage = false, mode = 'receive'
                 <ShellPageActions>{canManage && <button className="button primary" type="button" onClick={openForm} disabled={meta.loading || meta.error}><Plus size={16} />{t(locale, movementConfig.action)}</button>}</ShellPageActions>
             </div>
 
+            {mode === 'receive' && <StockDocumentTabs active="receive" />}
+
             <div className="metrics stock-metrics">
                 <Metric label={t(locale, movementConfig.title)} value={number(state.summary.records_count)} hint={t(locale, 'products')} icon={Archive} />
                 <Metric label={t(locale, 'inQuantity')} value={number(state.summary.in_quantity)} hint={t(locale, 'quantity')} icon={Package} />
@@ -649,7 +666,9 @@ export function StockReceiveScreen({ locale, canManage = false, mode = 'receive'
             </section></>}
 
             {receiptError && !deleteReceipt && <p className="form-alert" role="alert">{receiptError}</p>}
-            {receiptDetail && <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && setReceiptDetail(null)}><section className="master-dialog stock-dialog" role="dialog" aria-modal="true" aria-label="Stock receipt details"><header><h2>{receiptDetail.document.code}</h2><button className="icon-button" type="button" aria-label="Close receipt details" onClick={() => setReceiptDetail(null)}><X size={16} /></button></header><div className="master-form-body"><dl className="stock-receive-review">{[['Date', formatDate(receiptDetail.document.movement_date)], ['Type', t(locale, receiptDetail.document.movement_type)], ['Warehouse', `${receiptDetail.document.warehouse_code} / ${receiptDetail.document.warehouse_name}`], ['Supplier', receiptDetail.document.supplier_name], ['Reference', receiptDetail.document.reference_code], ['Settlement', receiptDetail.document.movement_type === 'opening' ? '-' : receiptDetail.document.settlement_method], ['Quantity', number(receiptDetail.document.total_quantity)], ['Total value', money(receiptDetail.document.total_value)], ['Due date', receiptDetail.document.due_date], ['Notes', receiptDetail.document.notes]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || '-'}</dd></div>)}</dl><div className="master-table-wrap"><table className="master-table"><thead><tr><th>Product</th><th>Quantity</th><th>Unit cost</th><th>Value</th></tr></thead><tbody>{receiptDetail.items.map((item) => <tr key={item.id}><td><strong>{item.product_name}</strong><span className="muted">{item.product_sku} / {item.unit}</span></td><td className="numeric">{number(Math.abs(item.signed_quantity))}</td><td className="numeric">{money(item.unit_cost)}</td><td className="numeric">{money(item.total_cost)}</td></tr>)}</tbody></table></div></div><footer><button className="button" type="button" onClick={() => setReceiptDetail(null)}>Close</button>{canManage && <button className="button primary" type="button" disabled={receiptBusy} onClick={() => loadReceipt(receiptDetail.document.code, true)}><Pencil size={15} />Edit receipt</button>}</footer></section></div>}
+            {receiptDetail && <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && setReceiptDetail(null)}><section className="master-dialog stock-dialog" role="dialog" aria-modal="true" aria-label="Stock receipt details"><header><h2>{receiptDetail.document.code}</h2><button className="icon-button" type="button" aria-label="Close receipt details" onClick={() => setReceiptDetail(null)}><X size={16} /></button></header><div className="master-form-body"><dl className="stock-receive-review">{[['Date', formatDate(receiptDetail.document.movement_date)], ['Type', t(locale, receiptDetail.document.movement_type)], ['Warehouse', `${receiptDetail.document.warehouse_code} / ${receiptDetail.document.warehouse_name}`], ['Supplier', receiptDetail.document.supplier_name], ['Reference', receiptDetail.document.reference_code], ['Settlement', receiptDetail.document.movement_type === 'opening' ? '-' : receiptDetail.document.settlement_method], ['Quantity', number(receiptDetail.document.total_quantity)], ['Total value', money(receiptDetail.document.total_value)], ['Due date', receiptDetail.document.due_date], ['Notes', receiptDetail.document.notes]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || '-'}</dd></div>)}</dl><div className="master-table-wrap"><table className="master-table"><thead><tr><th>Product</th><th>Quantity</th><th>Unit cost</th><th>Value</th></tr></thead><tbody>{receiptDetail.items.map((item) => <tr key={item.id}><td><strong>{item.product_name}</strong><span className="muted">{item.product_sku} / {item.unit}</span></td><td className="numeric">{number(Math.abs(item.signed_quantity))}</td><td className="numeric">{money(item.unit_cost)}</td><td className="numeric">{money(item.total_cost)}</td></tr>)}</tbody></table></div></div><footer>{canViewSupplierLedger && receiptDetail.document.supplier_id
+                && <a className="button" href={officeLink('/finance/suppliers', { supplier_id: receiptDetail.document.supplier_id })}>Open supplier ledger</a>}
+                <button className="button" type="button" onClick={() => setReceiptDetail(null)}>Close</button>{canManage && <button className="button primary" type="button" disabled={receiptBusy} onClick={() => loadReceipt(receiptDetail.document.code, true)}><Pencil size={15} />Edit receipt</button>}</footer></section></div>}
             {deleteReceipt && <div className="modal-backdrop"><section className="master-dialog" role="dialog" aria-modal="true" aria-label="Delete stock receipt"><header><h2>Delete {deleteReceipt.document_code}?</h2></header><div className="master-form-body"><p>This removes the receipt and reverses its stock quantities, supplier invoice, and payment recorded with the receipt.</p>{receiptError && <p className="form-alert" role="alert">{receiptError}</p>}</div><footer><button className="button" type="button" disabled={receiptBusy} onClick={() => { setDeleteReceipt(null); setReceiptError(''); }}>Cancel</button><button className="button danger" type="button" disabled={receiptBusy} onClick={confirmDeleteReceipt}><Trash2 size={15} />{receiptBusy ? 'Deleting...' : 'Delete receipt'}</button></footer></section></div>}
 
             {formOpen && (!isReceiveWizard || isSeparateReceiveForm || editingReceipt) && (
@@ -822,6 +841,8 @@ export function StockAdjustmentScreen({ locale, canManage = false, creating = fa
             </div>
 
             {(meta.error || state.error) && <div className="inline-error">{meta.error || state.error}</div>}
+
+            <StockDocumentTabs active="adjustments" />
 
             <div className="metrics stock-metrics">
                 <Metric label={t(locale, 'adjustments')} value={number(state.summary.records_count)} hint={t(locale, 'movements')} icon={SlidersHorizontal} />
@@ -1176,6 +1197,98 @@ function WarehouseStockCounts({ locale, available_quantity = 0, reserved_quantit
 }
 
 export function StockOverviewScreen({ view = 'balance', locale, onNavigate }) {
+    return view === 'movement'
+        ? <MonthlyStockMovement locale={locale} onNavigate={onNavigate} />
+        : <StockBalanceOverview view={view} locale={locale} onNavigate={onNavigate} />;
+}
+
+function StockOverviewTabs({ view, onNavigate }) {
+    return <nav className="customer-history-tabs stock-overview-tabs" aria-label="Stock overview">
+        {[['balance', 'Live balance'], ['movement', 'Monthly movement'], ['value', 'Stock value']].map(([id, label]) => (
+            <button key={id} className={view === id ? 'is-active' : ''} type="button" aria-current={view === id ? 'page' : undefined}
+                onClick={() => onNavigate(officeLink(`/stock/overview/${id}`))}>{label}</button>
+        ))}
+    </nav>;
+}
+
+function MonthlyStockMovement({ locale, onNavigate }) {
+    const currentMonth = businessToday().slice(0, 7);
+    const requestedMonth = new URLSearchParams(window.location.search).get('month');
+    const [filters, setFilters] = usePageState('monthly-stock', { month: currentMonth, warehouse_id: '', product_id: '' });
+    useEffect(() => {
+        if (/^\d{4}-(0[1-9]|1[0-2])$/.test(requestedMonth || '') && requestedMonth <= currentMonth) {
+            setFilters((current) => ({ ...current, month: requestedMonth }));
+        }
+    }, [requestedMonth]);
+    const [page, setPage] = useState(1);
+    const [meta, setMeta] = useState({ warehouses: [], products: [] });
+    const [result, setResult] = useState({ loading: true, error: '' });
+    const update = (field, value) => {
+        setPage(1);
+        setFilters((current) => ({ ...current, [field]: value }));
+    };
+
+    useEffect(() => {
+        const controller = new AbortController();
+        window.axios.get(`${apiBase()}/meta`, { signal: controller.signal })
+            .then(({ data }) => setMeta(data.data))
+            .catch((error) => { if (!controller.signal.aborted) setMeta({ warehouses: [], products: [], error: requestMessage(error) }); });
+        return () => controller.abort();
+    }, []);
+
+    useEffect(() => {
+        const controller = new AbortController();
+        setResult({ loading: true, error: '' });
+        window.axios.get(`${apiBase()}/monthly-movement`, { params: { ...filters, page }, signal: controller.signal })
+            .then(({ data }) => setResult({ loading: false, error: '', ...data.data }))
+            .catch((error) => { if (!controller.signal.aborted) setResult({ loading: false, error: requestMessage(error) }); });
+        return () => controller.abort();
+    }, [filters, page]);
+
+    return <section className="page stock-workspace">
+        <div className="master-heading"><div><h1>Stock overview</h1></div></div>
+        <section className="master-panel stock-overview-panel">
+            <StockOverviewTabs view="movement" onNavigate={onNavigate} />
+            <FilterToolbar as="div" className="master-toolbar stock-toolbar">
+                <label className="date-filter"><span>Month</span><input type="month" value={filters.month} max={currentMonth}
+                    onChange={(event) => { if (event.target.value && event.target.value <= currentMonth) update('month', event.target.value); }} /></label>
+                <select aria-label="Warehouse" value={filters.warehouse_id} onChange={(event) => update('warehouse_id', event.target.value)}>
+                    <option value="">{t(locale, 'allWarehouses')}</option>
+                    {meta.warehouses.map((warehouse) => <option value={warehouse.id} key={warehouse.id}>{warehouse.label}</option>)}
+                </select>
+                <select aria-label="Product" value={filters.product_id} onChange={(event) => update('product_id', event.target.value)}>
+                    <option value="">{t(locale, 'allProducts')}</option>
+                    {meta.products.map((product) => <option value={product.id} key={product.id}>{product.label}</option>)}
+                </select>
+            </FilterToolbar>
+            <p className="filter-mode-hint">Quantities follow the stock movement date. Transfers are shown for each warehouse. Select a product to see its movements.</p>
+            {meta.error && <p className="inline-error">{meta.error}</p>}
+            {result.loading || result.error || !result.items.length ? (
+                <WorkspaceState icon={result.loading ? RefreshCw : Package} loading={result.loading}
+                    title={result.loading ? 'Loading monthly stock' : result.error || 'No stock records for this month.'} />
+            ) : <>
+                <div className="master-table-wrap"><table className="master-table stock-table">
+                    <thead><tr><th>Product</th><th>Warehouse</th><th className="numeric">Opening</th>
+                        <th className="numeric">Stock in</th><th className="numeric">Stock out</th>
+                        <th className="numeric">{filters.month === currentMonth ? 'Balance to date' : 'Closing'}</th></tr></thead>
+                    <tbody>{result.items.map((row) => (
+                        <tr key={`${row.product_id}-${row.warehouse_id}`}>
+                            <th scope="row"><a href={officeLink('/stock/card', { product_id: row.product_id, warehouse_id: row.warehouse_id,
+                                date_from: result.period.from, date_to: result.period.to })}>{row.product_name}</a>
+                                <span className="muted">{row.sku} · {row.unit}</span></th>
+                            <td>{row.warehouse_name}<span className="muted">{row.warehouse_code}</span></td>
+                            <td className="numeric">{number(row.opening)}</td><td className="numeric">{number(row.incoming)}</td>
+                            <td className="numeric">{number(row.outgoing)}</td><td className="numeric"><strong>{number(row.closing)}</strong></td>
+                        </tr>
+                    ))}</tbody>
+                </table></div>
+                <Pagination meta={result.meta} page={page} setPage={setPage} />
+            </>}
+        </section>
+    </section>;
+}
+
+function StockBalanceOverview({ view = 'balance', locale, onNavigate }) {
     const showingValue = view === 'value';
     const [meta, setMeta] = useState({ loading: true, warehouses: [], products: [], error: '' });
     const [filters, setFilters] = usePageState('phaseFive:filters:7', { search: '', product_id: '' });
@@ -1207,12 +1320,6 @@ export function StockOverviewScreen({ view = 'balance', locale, onNavigate }) {
         return () => { mounted = false; window.clearTimeout(timer); };
     }, [showingValue, filters, page, refreshKey]);
 
-    const openView = (nextView) => {
-        const officePath = window.location.pathname.split('/stock/')[0];
-        const path = `${officePath}/stock/overview/${nextView}`;
-        if (onNavigate) onNavigate(path);
-        else window.location.assign(path);
-    };
     const totalValue = Number(state.summary.stock_value || 0);
     const loadingTitle = showingValue ? t(locale, 'loadingValues') : t(locale, 'loadingBalances');
     const emptyTitle = showingValue ? t(locale, 'emptyValues') : t(locale, 'emptyBalances');
@@ -1236,10 +1343,7 @@ export function StockOverviewScreen({ view = 'balance', locale, onNavigate }) {
             </div>
 
             <section className="master-panel stock-overview-panel">
-                <nav className="customer-history-tabs stock-overview-tabs" aria-label="Stock overview measure">
-                    <button className={!showingValue ? 'is-active' : ''} type="button" onClick={() => openView('balance')} aria-current={!showingValue ? 'page' : undefined}><Package size={15} />Stock balance</button>
-                    <button className={showingValue ? 'is-active' : ''} type="button" onClick={() => openView('value')} aria-current={showingValue ? 'page' : undefined}><Archive size={15} />Stock value</button>
-                </nav>
+                <StockOverviewTabs view={view} onNavigate={onNavigate} />
                 <div className="master-panel-heading">
                     <div><p className="eyebrow">{showingValue ? t(locale, 'stockValue') : t(locale, 'balances')}</p><h2>{showingValue ? 'Value by warehouse' : 'Stock by warehouse'}</h2></div>
                     {showingValue && <span className="muted">{number(state.summary.balance_lines)} {t(locale, 'balanceLines')}</span>}
@@ -1450,6 +1554,8 @@ export function StockTransferScreen({ locale, canManage = false, transferForm = 
                 <ShellPageActions>{canManage && <button className="button primary" type="button" onClick={openForm} disabled={meta.loading || meta.warehouses.length < 2 || meta.error}><Plus size={16} />{t(locale, 'newTransfer')}</button>}</ShellPageActions>
             </div>
 
+            <StockDocumentTabs active="transfers" />
+
             <div className="metrics stock-metrics">
                 <Metric label={t(locale, 'transfer')} value={number(state.summary.records_count)} hint={t(locale, 'movements')} icon={Archive} />
                 <Metric label={t(locale, 'outQuantity')} value={number(state.summary.out_quantity)} hint={t(locale, 'source')} icon={Package} />
@@ -1580,11 +1686,17 @@ export function StockTransferScreen({ locale, canManage = false, transferForm = 
     );
 }
 
-export function StockCardScreen({ locale }) {
+export function StockCardScreen({ locale, canViewDeliveries = false }) {
     const [meta, setMeta] = useState({ loading: true, warehouses: [], products: [], error: '' });
     const [filters, setFilters] = usePageState('phaseFive:filters:11', { warehouse_id: '', product_id: '', date_from: '', date_to: '' });
     const [state, setState] = useState({ loading: false, items: [], summary: {}, product: null, warehouse: null, error: '' });
     const [refreshKey, setRefreshKey] = useState(0);
+
+    useEffect(() => {
+        const params = new URLSearchParams(window.location.search);
+        if (!params.has('product_id')) return;
+        setFilters(Object.fromEntries(['warehouse_id', 'product_id', 'date_from', 'date_to'].map((key) => [key, params.get(key) || ''])));
+    }, []);
 
     useEffect(() => {
         let mounted = true;
@@ -1687,7 +1799,12 @@ export function StockCardScreen({ locale }) {
                                 {state.items.map((movement) => (
                                     <tr key={movement.id}>
                                         <td>{formatDate(movement.movement_date)}</td>
-                                        <td><strong>{movement.reference_code || movement.code}</strong><span className="muted">{movement.code}</span></td>
+                                        <td>{movement.delivery_id && canViewDeliveries
+                                            ? <a href={officeLink(`/deliveries/${movement.delivery_id}`)}>{movement.reference_code || movement.code}</a>
+                                            : movement.reference_type === 'stock_receipt' && movement.document_code
+                                                ? <a href={officeLink('/stock/receive', { receipt: movement.document_code })}>{movement.document_code}</a>
+                                                : <strong>{movement.reference_code || movement.document_code || movement.code}</strong>}
+                                            <span className="muted">{movement.code}</span></td>
                                         <td><strong>{movement.warehouse_code}</strong><span className="muted">{movement.warehouse_name}</span></td>
                                         <td><StatusBadge status={movement.movement_type} locale={locale} /></td>
                                         <td className="numeric">{movement.signed_quantity > 0 ? number(movement.signed_quantity) : '-'}</td>

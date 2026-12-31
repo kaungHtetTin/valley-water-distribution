@@ -92,8 +92,11 @@ class InvoiceController extends Controller
         $invoicePayload = $this->baseQuery()->select($this->invoiceColumns())->where('invoices.id', $invoice->id)->first();
         abort_unless($invoicePayload, 404);
 
+        $delivery = DB::table('deliveries')->where('invoice_id', $invoice->id)
+            ->where('status', '!=', 'cancelled')->latest('id')->first(['id', 'code', 'status']);
+
         return ApiResponse::success('Invoice loaded.', [
-            'invoice' => $this->payload($invoicePayload),
+            'invoice' => $this->payload($invoicePayload) + ['delivery' => $delivery],
             'items' => $invoice->items()->orderBy('id')->get()->map(fn ($item) => $this->itemPayload($item)),
         ]);
     }

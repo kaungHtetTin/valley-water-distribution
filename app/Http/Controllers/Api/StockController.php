@@ -1259,6 +1259,44 @@ class StockController extends Controller
         ], 201);
     }
 
+    public function monthlyMovement(Request $request)
+    {
+        $this->authorizePermission($request, self::VIEW_PERMISSION);
+        $filters = $request->validate([
+            'month' => ['required', 'date_format:Y-m', 'before_or_equal:'.now()->format('Y-m')],
+            'warehouse_id' => ['nullable', 'integer', 'exists:warehouses,id'],
+            'product_id' => ['nullable', 'integer', 'exists:products,id'],
+            'page' => ['nullable', 'integer', 'min:1'],
+        ]);
+        $from = Carbon::createFromFormat('!Y-m', $filters['month'])->startOfMonth();
+        $start = $from->toDateString();
+        $through = $from->copy()->endOfMonth()->min(Carbon::today());
+        $end = $through->copy()->addDay()->toDateString();
+
+        // Use the same signed movements as the Stock Card, including historical opening stock.
+        $rows = DB::table('stock_movements as movements')
+            ->join('products', 'products.id', '=', 'movements.product_id')
+            ->join('warehouses', 'warehouses.id', '=', 'movements.warehouse_id')
+            ->where('movements.movement_date', '<', $end)
+            ->when($filters['warehouse_id'] ?? null, fn ($query, $id) => $query->where('movements.warehouse_id', $id))
+            ->when($filters['product_id'] ?? null, fn ($query, $id) => $query->where('movements.product_id', $id))
+            ->select('products.id as product_id', 'products.sku', 'products.name as product_name', 'products.unit',
+                'warehouses.id as warehouse_id', 'warehouses.code as warehouse_code', 'warehouses.name as warehouse_name')
+            ->selectRaw('SUM(CASE WHEN movement_date < ? THEN signed_quantity ELSE 0 END) as opening', [$start])
+            ->selectRaw('SUM(CASE WHEN movement_date >= ? AND signed_quantity > 0 THEN signed_quantity ELSE 0 END) as incoming', [$start])
+            ->selectRaw('SUM(CASE WHEN movement_date >= ? AND signed_quantity < 0 THEN -signed_quantity ELSE 0 END) as outgoing', [$start])
+            ->selectRaw('SUM(signed_quantity) as closing')
+            ->groupBy('products.id', 'products.sku', 'products.name', 'products.unit', 'warehouses.id', 'warehouses.code', 'warehouses.name')
+            ->orderBy('products.sku')->orderBy('products.id')->orderBy('warehouses.id')
+            ->paginate(25);
+
+        return ApiResponse::success('Monthly stock movement loaded.', [
+            'items' => $rows->items(),
+            'period' => ['from' => $start, 'to' => $through->toDateString()],
+            'meta' => ['current_page' => $rows->currentPage(), 'last_page' => $rows->lastPage(), 'total' => $rows->total()],
+        ]);
+    }
+
     public function stockCard(Request $request)
     {
         $this->authorizePermission($request, self::VIEW_PERMISSION);
@@ -1290,11 +1328,20 @@ class StockController extends Controller
             ->orderBy('stock_movements.movement_date')
             ->orderBy('stock_movements.id');
 
+        $movements = $query->select($this->movementColumns())->get();
+        $tripAnchors = DB::table('deliveries')
+            ->whereIn('trip_id', $movements->where('reference_type', 'delivery_trip')->pluck('reference_id')->unique())
+            ->selectRaw('trip_id, MIN(id) as delivery_id')->groupBy('trip_id')->pluck('delivery_id', 'trip_id');
         $runningBalance = $openingBalance;
-        $items = $query->select($this->movementColumns())->get()->map(function ($movement) use (&$runningBalance) {
+        $items = $movements->map(function ($movement) use (&$runningBalance, $tripAnchors) {
             $runningBalance += (float) $movement->signed_quantity;
             $payload = $this->movementPayload($movement);
             $payload['running_balance'] = $runningBalance;
+            $payload['delivery_id'] = match ($movement->reference_type) {
+                'delivery' => $movement->reference_id,
+                'delivery_trip' => $tripAnchors->get($movement->reference_id),
+                default => null,
+            };
 
             return $payload;
         });

@@ -1,3 +1,4 @@
+import { officeLink } from './ui/reportPeriod';
 import { PaginationButton } from './components/PaginationButton';
 import { FilterToolbar } from './ui/FilterToolbar';
 import { mobileText as mt } from './ui/mobileCopy.js';
@@ -932,7 +933,7 @@ function OrderDetailPage({ viewing, locale, canManage, processingId, cancelCandi
     );
 }
 
-export function InvoicesScreen({ locale, canManage = false, detailId = null, onNavigate }) {
+export function InvoicesScreen({ locale, canManage = false, canViewDeliveries = false, detailId = null, onNavigate }) {
     const [filters, setFilters] = usePageState('phaseFour:filters:3', { search: '', status: '', date: '', customer_id: '' });
     const [meta, setMeta] = useState({ loading: true, customers: [], error: '' });
     const [state, setState] = useState({ loading: true, items: [], summary: {}, pageMeta: {}, error: '' });
@@ -1083,6 +1084,7 @@ export function InvoicesScreen({ locale, canManage = false, detailId = null, onN
             {viewing && <InvoiceDetailModal
                 key={viewing.invoice.id}
                 viewing={viewing}
+                canViewDeliveries={canViewDeliveries}
                 locale={locale}
                 canManage={canManage}
                 processingId={processingId}
@@ -1096,7 +1098,7 @@ export function InvoicesScreen({ locale, canManage = false, detailId = null, onN
     );
 }
 
-function InvoiceDetailModal({ viewing, locale, canManage, processingId, actionError, onIssue, onCancelInvoice, onClose }) {
+function InvoiceDetailModal({ viewing, locale, canManage, canViewDeliveries, processingId, actionError, onIssue, onCancelInvoice, onClose }) {
     const titleId = useId();
     const [state, setState] = useState({ loading: true, invoice: viewing.invoice, items: [], error: '' });
 
@@ -1148,6 +1150,8 @@ function InvoiceDetailModal({ viewing, locale, canManage, processingId, actionEr
                         <div><dt>{t(locale, 'invoiceDate')}</dt><dd>{invoice.invoice_date}</dd></div>
                         {invoice.due_date && <div><dt>{t(locale, 'dueDate')}</dt><dd>{invoice.due_date}</dd></div>}
                         {(invoice.area || invoice.route) && <div><dt>{t(locale, 'area')} / {t(locale, 'route')}</dt><dd>{[invoice.area, invoice.route].filter(Boolean).join(' / ')}</dd></div>}
+                        {canViewDeliveries && invoice.delivery && <div><dt>Delivery</dt>
+                            <dd><a href={officeLink(`/deliveries/${invoice.delivery.id}`)}>{invoice.delivery.code}</a></dd></div>}
                         {invoice.delivery_address && <div><dt>{t(locale, 'address')}</dt><dd>{invoice.delivery_address}</dd></div>}
                         {invoice.notes && <div><dt>{t(locale, 'notes')}</dt><dd>{invoice.notes}</dd></div>}
                     </dl>

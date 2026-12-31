@@ -187,6 +187,7 @@ Route::middleware(['auth', 'audit.api'])->prefix('api')->group(function () {
     Route::post('/stock/closing-counts', [StockController::class, 'storeClosingCount']);
     Route::get('/stock/balances', [StockController::class, 'balances']);
     Route::get('/stock/value', [StockController::class, 'stockValue']);
+    Route::get('/stock/monthly-movement', [StockController::class, 'monthlyMovement']);
     Route::get('/stock/card', [StockController::class, 'stockCard']);
 
     Route::get('/deliveries/meta', [DeliveryController::class, 'meta']);
@@ -208,7 +209,7 @@ Route::middleware(['auth', 'audit.api'])->prefix('api')->group(function () {
     Route::get('/finance/expenses', [FinanceController::class, 'expenses']);
     Route::post('/finance/expenses', [FinanceController::class, 'storeExpense']);
     Route::post('/finance/expenses/{expense}/review', [FinanceController::class, 'reviewExpense']);
-    Route::get('/finance/books/{book}', [FinanceController::class, 'book'])->whereIn('book', ['cash', 'bank']);
+    Route::get('/finance/books/{book}', [FinanceController::class, 'book'])->whereIn('book', ['cash', 'bank', 'all']);
     Route::get('/finance/suppliers', [FinanceController::class, 'suppliers']);
     Route::get('/finance/suppliers/{supplierId}/ledger', [FinanceController::class, 'supplierLedger'])->whereNumber('supplierId');
     Route::post('/finance/suppliers/{supplierId}/ledger', [FinanceController::class, 'storeSupplierEntry'])->whereNumber('supplierId');

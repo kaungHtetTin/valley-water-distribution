@@ -423,7 +423,7 @@ class FinanceController extends Controller
     public function book(Request $request, string $book)
     {
         $this->authorizePermission($request, ['office.finance.books.view', self::VIEW_PERMISSION]);
-        abort_unless(in_array($book, ['cash', 'bank'], true), 404);
+        abort_unless(in_array($book, ['cash', 'bank', 'all'], true), 404);
         $filters = $request->validate([
             'search' => ['nullable', 'string', 'max:120'],
             'direction' => ['nullable', Rule::in(['in', 'out'])],
@@ -436,7 +436,18 @@ class FinanceController extends Controller
             'amount_max' => ['nullable', 'numeric', 'min:0', Rule::when($request->filled('amount_min'), ['gte:amount_min'])],
             'sort' => ['nullable', Rule::in(['newest', 'oldest'])],
         ]);
-        $bookQuery = FinancialTransaction::where('book_type', $book);
+        $bookQuery = FinancialTransaction::query()
+            ->when($book !== 'all', fn ($query) => $query->where('book_type', $book));
+        $opening = empty($filters['date_from']) ? 0.0 : (float) (clone $bookQuery)
+            ->where('transaction_date', '<', $filters['date_from'])
+            ->selectRaw("SUM(CASE WHEN direction = 'in' THEN amount ELSE -amount END) AS net")->value('net');
+        $period = (clone $bookQuery)
+            ->when($filters['date_from'] ?? null, fn ($query, $from) => $query->where('transaction_date', '>=', $from))
+            ->when($filters['date_to'] ?? null, fn ($query, $to) => $query->where('transaction_date', '<=', $to));
+        $totals = (clone $period)->selectRaw("
+            COALESCE(SUM(CASE WHEN direction = 'in' THEN amount ELSE 0 END), 0) AS inflow,
+            COALESCE(SUM(CASE WHEN direction = 'out' THEN amount ELSE 0 END), 0) AS outflow
+        ")->first();
         $filterOptions = [
             'categories' => (clone $bookQuery)->whereNotNull('category')->distinct()->orderBy('category')->pluck('category')->values(),
             'reference_types' => (clone $bookQuery)->whereNotNull('reference_type')->distinct()->orderBy('reference_type')->pluck('reference_type')->values(),
@@ -445,7 +456,11 @@ class FinanceController extends Controller
                 ->orderBy('name')
                 ->get(['id', 'name']),
         ];
-        $query = clone $bookQuery;
+        $running = $period->select('financial_transactions.*')->selectRaw("
+            ? + SUM(CASE WHEN direction = 'in' THEN amount ELSE -amount END)
+            OVER (ORDER BY transaction_date, id ROWS UNBOUNDED PRECEDING) AS running_balance
+        ", [$opening]);
+        $query = FinancialTransaction::query()->fromSub($running, 'financial_transactions');
         if (! empty($filters['search'])) {
             $search = $filters['search'];
             $query->where(function ($builder) use ($search) {
@@ -467,33 +482,43 @@ class FinanceController extends Controller
         if (! empty($filters['created_by'])) {
             $query->where('created_by', $filters['created_by']);
         }
-        if (! empty($filters['date_from'])) {
-            $query->whereDate('transaction_date', '>=', $filters['date_from']);
-        }
-        if (! empty($filters['date_to'])) {
-            $query->whereDate('transaction_date', '<=', $filters['date_to']);
-        }
         if (isset($filters['amount_min'])) {
             $query->where('amount', '>=', $filters['amount_min']);
         }
         if (isset($filters['amount_max'])) {
             $query->where('amount', '<=', $filters['amount_max']);
         }
-        $query->orderBy('transaction_date')->orderBy('id');
-        $items = $query->get()->map(fn ($item) => ['id' => $item->id, 'code' => $item->code, 'transaction_date' => $item->transaction_date->toDateString(), 'direction' => $item->direction, 'category' => $item->category, 'amount' => (float) $item->amount, 'reference_code' => $item->reference_code, 'description' => $item->description]);
-        $balance = 0;
-        $items = $items->map(function ($item) use (&$balance) {
-            $balance += $item['direction'] === 'in' ? $item['amount'] : -$item['amount'];
-            $item['balance'] = $balance;
+        $sort = ($filters['sort'] ?? 'newest') === 'newest' ? 'desc' : 'asc';
+        $transactions = $query->orderBy('transaction_date', $sort)->orderBy('id', $sort)->get();
+        $paymentSuppliers = SupplierPayment::whereIn('id', $transactions->where('reference_type', 'supplier_payment')->pluck('reference_id')->unique())
+            ->pluck('supplier_id', 'id');
+        $items = $transactions->map(fn ($item) => [
+            'id' => $item->id,
+            'code' => $item->code,
+            'book_type' => $item->book_type,
+            'transaction_date' => $item->transaction_date->toDateString(),
+            'direction' => $item->direction,
+            'category' => $item->category,
+            'amount' => (float) $item->amount,
+            'reference_type' => $item->reference_type,
+            'reference_id' => $item->reference_id,
+            'supplier_id' => $item->reference_type === 'supplier_payment' ? $paymentSuppliers->get($item->reference_id) : null,
+            'reference_code' => $item->reference_code,
+            'description' => $item->description,
+            'balance' => (float) $item->running_balance,
+        ]);
 
-            return $item;
-        });
-
-        if (($filters['sort'] ?? 'newest') === 'newest') {
-            $items = $items->reverse()->values();
-        }
-
-        return ApiResponse::success(ucfirst($book).' book loaded.', ['items' => $items, 'summary' => ['inflow' => (float) $items->where('direction', 'in')->sum('amount'), 'outflow' => (float) $items->where('direction', 'out')->sum('amount'), 'balance' => (float) $balance], 'filter_options' => $filterOptions]);
+        return ApiResponse::success('Finance book loaded.', [
+            'items' => $items,
+            'summary' => [
+                'opening_balance' => $opening,
+                'inflow' => (float) $totals->inflow,
+                'outflow' => (float) $totals->outflow,
+                'movement' => round($totals->inflow - $totals->outflow, 2),
+                'balance' => round($opening + $totals->inflow - $totals->outflow, 2),
+            ],
+            'filter_options' => $filterOptions,
+        ]);
     }
 
     public function suppliers(Request $request)

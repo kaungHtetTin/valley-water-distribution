@@ -195,7 +195,7 @@ class DashboardController extends Controller
         $drivers = $deliveries->groupBy('driver_id')->map(function ($rows) use ($completedStatuses) {
             $first = $rows->first();
 
-            return ['driver_id' => $first->driver_id, 'code' => $first->driver_code, 'name' => $first->driver_name, 'route_name' => $first->route_name, 'deliveries' => $rows->count(), 'completed' => $rows->whereIn('status', $completedStatuses)->count(), 'delivered_quantity' => (float) $rows->sum('delivered_quantity'), 'completion_rate' => $rows->count() ? round($rows->whereIn('status', $completedStatuses)->count() / $rows->count() * 100, 1) : 0];
+            return ['driver_id' => $first->driver_id, 'code' => $first->driver_code, 'name' => $first->driver_name, 'route_name' => $first->route_name, 'deliveries' => $rows->count(), 'completed' => $rows->whereIn('status', $completedStatuses)->count(), 'delivered_quantity' => (float) $rows->sum('delivered_quantity'), 'returned_quantity' => (float) $rows->sum('returned_quantity'), 'damaged_quantity' => (float) $rows->sum('damaged_quantity'), 'completion_rate' => $rows->count() ? round($rows->whereIn('status', $completedStatuses)->count() / $rows->count() * 100, 1) : 0];
         })->sortByDesc('delivered_quantity')->values();
         $deliveryCost = (float) DB::table('vehicle_costs')->where('status', 'approved')->whereBetween('cost_date', [$from, $to])->sum('amount');
 

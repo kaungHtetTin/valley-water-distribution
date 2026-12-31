@@ -387,10 +387,10 @@ const officeNavItems = [
     { id: 'orders', label: 'Orders', myLabel: 'အော်ဒါများ', icon: ShoppingCart, permission: 'office.orders.view', view: 'orders', path: '/orders' },
     { id: 'invoices', label: 'Invoices', myLabel: 'Invoice များ', icon: ReceiptText, permission: 'office.invoices.view', view: 'invoices', path: '/invoices' },
     { id: 'sales-returns', label: 'Sales Returns', myLabel: 'Sales Return', icon: RotateCcw, permission: 'office.orders.view', view: 'sales-returns', path: '/returns' },
-    { id: 'stock-receive', label: 'Stock Receive', myLabel: 'Stock Receive', icon: PackageCheck, permission: 'office.inventory.view', view: 'stock-receive', path: '/stock/receive' },
+    { id: 'stock-receive', label: 'Stock Documents', myLabel: 'စတော့စာရွက်စာတမ်းများ', icon: PackageCheck, permission: 'office.inventory.view', view: 'stock-receive', path: '/stock/receive' },
     { id: 'stock-transfer', label: 'Stock Transfer', myLabel: 'Stock Transfer', icon: Truck, permission: 'office.inventory.view', view: 'stock-transfer', path: '/stock/transfers' },
     { id: 'stock-adjustments', label: 'Stock Adjustments', myLabel: 'Stock Adjustments', icon: SlidersHorizontal, permission: 'office.inventory.view', view: 'stock-adjustments', path: '/stock/adjustments' },
-    { id: 'closing-stock', label: 'Closing Stock', myLabel: 'Closing Stock', icon: ClipboardList, permission: 'office.inventory.view', view: 'closing-stock', path: '/stock/closing' },
+    { id: 'closing-stock', label: 'Stock Count', myLabel: 'ကုန်လက်ကျန်ရေတွက်မှု', icon: ClipboardList, permission: 'office.inventory.view', view: 'closing-stock', path: '/stock/closing' },
     { id: 'stock-overview', label: 'Stock Overview', myLabel: 'Stock Overview', icon: Package, permission: 'office.inventory.view', view: 'stock-overview', path: '/stock/overview' },
     { id: 'stock-card', label: 'Stock Card', myLabel: 'Stock Card', icon: ClipboardList, permission: 'office.inventory.view', view: 'stock-card', path: '/stock/card' },
     { id: 'delivery-planning', label: 'Trip Planning', myLabel: 'ပို့ဆောင်မှုစီစဉ်ခြင်း', icon: Truck, permission: 'office.deliveries.view', view: 'delivery-planning', path: '/deliveries' },
@@ -416,7 +416,7 @@ const officeNavItems = [
     { id: 'vehicle-route-history', label: 'Route History', myLabel: 'လမ်းကြောင်းမှတ်တမ်း', icon: MapPinned, permission: 'office.vehicle-costs.view', view: 'vehicle-route-history', path: '/vehicle-reports/route-history' },
     { id: 'vehicle-cost-per-km', label: 'Cost / KM', myLabel: 'တစ်ကီလိုမီတာကုန်ကျစရိတ်', icon: WalletCards, permission: 'office.vehicle-costs.view', view: 'vehicle-cost-per-km', path: '/vehicle-reports/cost-per-km' },
     { id: 'vehicle-performance', label: 'Performance', myLabel: 'ယာဉ်စွမ်းဆောင်ရည်', icon: Rows3, permission: 'office.vehicle-costs.view', view: 'vehicle-performance', path: '/vehicle-reports/performance' },
-    { id: 'operations-report', label: 'Operations Report', myLabel: 'လုပ်ငန်းအစီရင်ခံစာ', icon: Rows3, permission: 'office.dashboard.view', view: 'operations-report', path: '/reports/operations' },
+    { id: 'operations-report', label: 'Sales Breakdown', myLabel: 'အရောင်းအသေးစိတ်', icon: Rows3, permission: 'office.dashboard.view', view: 'operations-report', path: '/reports/operations' },
 ];
 
 const officeRolePermissions = {
@@ -443,7 +443,7 @@ const officeNavGroups = [
         id: 'overview',
         label: 'Overview',
         myLabel: 'အနှစ်ချုပ်',
-        items: ['dashboard', 'dashboard-kpis', 'operations-report'],
+        items: ['dashboard', 'dashboard-kpis'],
     },
     {
         id: 'business-setup',
@@ -461,13 +461,13 @@ const officeNavGroups = [
         id: 'sales-ops',
         label: 'Sales Ops',
         myLabel: 'အရောင်းလုပ်ငန်း',
-        items: ['orders', 'invoices', 'sales-returns'],
+        items: ['orders', 'invoices', 'sales-returns', 'operations-report'],
     },
     {
         id: 'warehouse-stock',
         label: 'Warehouse Stock',
         myLabel: 'Warehouse Stock',
-        items: ['stock-receive', 'stock-transfer', 'stock-adjustments', 'closing-stock', 'stock-overview', 'stock-card'],
+        items: ['stock-overview', 'stock-receive', 'closing-stock', 'stock-card'],
     },
     {
         id: 'delivery-operations',
@@ -491,13 +491,13 @@ const officeNavGroups = [
         id: 'finance',
         label: 'Finance & Accounts',
         myLabel: 'ဘဏ္ဍာရေးနှင့် စာရင်းများ',
-        items: ['finance-collections', 'finance-outdoor-collections', 'finance-receivables', 'finance-suppliers', 'finance-books', 'finance-expenses', 'finance-profit-loss'],
+        items: ['finance-collections', 'finance-receivables', 'finance-suppliers', 'finance-books', 'finance-expenses', 'finance-profit-loss'],
     },
     {
         id: 'vehicle-operations',
         label: 'Vehicle Operations',
         myLabel: 'ယာဉ်လုပ်ငန်း',
-        items: ['vehicle-costs', 'vehicle-monthly-cost', 'vehicle-route-history', 'vehicle-cost-per-km', 'vehicle-performance'],
+        items: ['vehicle-costs', 'vehicle-monthly-cost', 'vehicle-route-history', 'vehicle-performance'],
     },
     {
         id: 'launch-readiness',
@@ -1058,6 +1058,8 @@ function OfficeApp({ t, user, onLogout, locale, setLocale, theme, setTheme, path
                                     ? activeResource === item.resource
                                     : item.view
                                         ? activeView === item.view
+                                            || (item.id === 'stock-receive' && ['stock-transfer', 'stock-adjustments'].includes(activeView))
+                                            || (item.id === 'finance-collections' && activeView === 'finance-outdoor-collections')
                                         : !activeResource && !activeView;
                                 const href = item.resource
                                     ? `${appConfig.office.path}/master/${item.resource}`
@@ -1122,7 +1124,7 @@ function OfficeApp({ t, user, onLogout, locale, setLocale, theme, setTheme, path
                 ) : activeView === 'profile-settings' ? (
                     <ProfileSettingsScreen user={user} onUserUpdated={onUserUpdated} />
                 ) : activeView === 'dashboard-kpis' ? (
-                    <OfficeKpiDashboard kind={resolveKpiDashboardKind(pathname) === 'finance' && !hasPermission(user, 'office.finance.profit-loss.view') ? user.role === 'Sale Manager' ? 'sales' : 'stock' : resolveKpiDashboardKind(pathname)} canViewFinance={hasPermission(user, 'office.finance.profit-loss.view')} canViewEmployees={hasPermission(user, 'office.employees.view')} canViewOperationsReport={hasPermission(user, 'office.reports.operations.view')} locale={locale} onNavigate={navigate} />
+                    <OfficeKpiDashboard canViewBooks={hasPermission(user, 'office.finance.books.view')} canViewStock={hasPermission(user, 'office.inventory.view')} kind={resolveKpiDashboardKind(pathname) === 'finance' && !hasPermission(user, 'office.finance.profit-loss.view') ? user.role === 'Sale Manager' ? 'sales' : 'stock' : resolveKpiDashboardKind(pathname)} canViewFinance={hasPermission(user, 'office.finance.profit-loss.view')} canViewEmployees={hasPermission(user, 'office.employees.view')} canViewOperationsReport={hasPermission(user, 'office.reports.operations.view')} locale={locale} onNavigate={navigate} />
                 ) : activeView === 'uat-readiness' ? (
                     <UatReadinessScreen locale={locale} canManage={canManageUat} />
                 ) : activeView === 'business-setup' ? (
@@ -1154,11 +1156,11 @@ function OfficeApp({ t, user, onLogout, locale, setLocale, theme, setTheme, path
                         onNavigate={navigate}
                     />
                 ) : activeView === 'invoices' ? (
-                    <InvoicesScreen locale={locale} canManage={canManageInvoices} detailId={resolveOfficeDetailId(pathname, '/invoices')} onNavigate={navigate} />
+                    <InvoicesScreen locale={locale} canViewDeliveries={hasPermission(user, 'office.deliveries.view')} canManage={canManageInvoices} detailId={resolveOfficeDetailId(pathname, '/invoices')} onNavigate={navigate} />
                 ) : activeView === 'sales-returns' ? (
                     <SalesReturnScreen locale={locale} canManage={canManageOrders} creating={isOfficeRoute(pathname, '/returns/new')} detailId={resolveOfficeDetailId(pathname, '/returns')} onNavigate={navigate} />
                 ) : activeView === 'stock-receive' ? (
-                    <StockReceiveScreen
+                    <StockReceiveScreen canViewSupplierLedger={hasPermission(user, 'office.finance.suppliers.view')}
                         locale={locale}
                         canManage={canManageInventory}
                         receiveForm={normalizePath(pathname).endsWith('/stock/receive/new')}
@@ -1189,13 +1191,14 @@ function OfficeApp({ t, user, onLogout, locale, setLocale, theme, setTheme, path
                 ) : activeView === 'stock-overview' ? (
                     <StockOverviewScreen view={resolveStockOverviewView(pathname)} locale={locale} onNavigate={navigate} />
                 ) : activeView === 'stock-card' ? (
-                    <StockCardScreen locale={locale} />
+                    <StockCardScreen locale={locale} canViewDeliveries={hasPermission(user, 'office.deliveries.view')} />
                 ) : activeView === 'delivery-planning' ? (
                     normalizePath(pathname).endsWith('/deliveries/new')
                         ? <TripWizardPage locale={locale} navigate={navigate} />
                         : normalizePath(pathname).endsWith('/edit') && resolveOfficeDetailId(pathname, '/deliveries')
                             ? <TripEditPage deliveryId={resolveOfficeDetailId(pathname, '/deliveries')} locale={locale} navigate={navigate} />
-                        : <DeliveryPlanningScreen canManage={canManageDeliveries} locale={locale} navigate={navigate} detailId={resolveOfficeDetailId(pathname, '/deliveries')} />
+                        : <DeliveryPlanningScreen canManage={canManageDeliveries}
+                            canViewStock={hasPermission(user, 'office.inventory.view')} canViewInvoices={hasPermission(user, 'office.invoices.view')} locale={locale} navigate={navigate} detailId={resolveOfficeDetailId(pathname, '/deliveries')} />
                 ) : activeView === 'delivery-live-map' ? (
                     <DeliveryLiveMapScreen locale={locale} />
                 ) : activeView === 'attendance-locations' ? (
@@ -1223,13 +1226,13 @@ function OfficeApp({ t, user, onLogout, locale, setLocale, theme, setTheme, path
                 ) : activeView === 'finance-receivables' ? (
                     <FinanceReceivablesScreen locale={locale} canManage={canCreateCollections} detailId={resolveOfficeDetailId(pathname, '/finance/receivables')} onNavigate={navigate} />
                 ) : activeView === 'finance-suppliers' ? (
-                    <SupplierLedgerScreen canPay={canPaySuppliers} canAdjust={canAdjustSuppliers} canViewSuppliers={hasPermission(user, 'office.suppliers.view')} locale={locale} onNavigate={navigate} />
+                    <SupplierLedgerScreen canViewStock={hasPermission(user, 'office.inventory.view')} canPay={canPaySuppliers} canAdjust={canAdjustSuppliers} canViewSuppliers={hasPermission(user, 'office.suppliers.view')} locale={locale} onNavigate={navigate} />
                 ) : activeView === 'finance-books' ? (
-                    <FinanceBookScreen book={resolveFinanceBook(pathname)} locale={locale} onNavigate={navigate} />
+                    <FinanceBookScreen canViewSupplierLedger={hasPermission(user, 'office.finance.suppliers.view')} book={resolveFinanceBook(pathname)} onNavigate={navigate} canViewInvoices={hasPermission(user, 'office.invoices.view')} />
                 ) : activeView === 'finance-expenses' ? (
                     <FinanceExpensesScreen expenseType={resolveFinanceExpenseType(pathname)} canCreate={canCreateExpenses} canReview={canReviewExpenses} locale={locale} onNavigate={navigate} />
                 ) : activeView === 'finance-profit-loss' ? (
-                    <ProfitLossScreen locale={locale} />
+                    <ProfitLossScreen canViewBooks={hasPermission(user, 'office.finance.books.view')} />
                 ) : activeView === 'vehicle-costs' ? (
                     <VehicleCostsScreen type={resolveVehicleCostCategory(pathname)} locale={locale} canManage={canManageVehicleCosts} onNavigate={navigate} />
                 ) : activeView === 'vehicle-monthly-cost' ? (
@@ -1237,13 +1240,13 @@ function OfficeApp({ t, user, onLogout, locale, setLocale, theme, setTheme, path
                 ) : activeView === 'vehicle-route-history' ? (
                     <VehicleRouteHistoryScreen locale={locale} canManage={canManageVehicleCosts} />
                 ) : activeView === 'vehicle-cost-per-km' ? (
-                    <VehiclePerformanceScreen locale={locale} costOnly />
+                    <VehiclePerformanceScreen locale={locale} />
                 ) : activeView === 'vehicle-performance' ? (
                     <VehiclePerformanceScreen locale={locale} />
                 ) : activeView === 'operations-report' ? (
                     <OperationsReportScreen locale={locale} />
                 ) : (
-                    <OfficeKpiDashboard kind={hasPermission(user, 'office.finance.profit-loss.view') ? 'owner' : user.role === 'Sale Manager' ? 'sales' : 'stock'} canViewOperationsReport={hasPermission(user, 'office.reports.operations.view')} locale={locale} onNavigate={navigate} />
+                    <OfficeKpiDashboard canViewBooks={hasPermission(user, 'office.finance.books.view')} canViewStock={hasPermission(user, 'office.inventory.view')} kind={hasPermission(user, 'office.finance.profit-loss.view') ? 'owner' : user.role === 'Sale Manager' ? 'sales' : 'stock'} canViewOperationsReport={hasPermission(user, 'office.reports.operations.view')} locale={locale} onNavigate={navigate} />
                 )}
                 </Suspense>
             </main>
@@ -1865,13 +1868,15 @@ function resolveKpiDashboardKind(pathname = window.location.pathname) {
 function resolveStockOverviewView(pathname = window.location.pathname) {
     const currentPath = normalizePath(pathname);
 
+    if (currentPath.endsWith('/movement')) return 'movement';
     return currentPath.endsWith('/value') ? 'value' : 'balance';
 }
 
 function resolveFinanceBook(pathname = window.location.pathname) {
     const currentPath = normalizePath(pathname);
 
-    return currentPath.endsWith('/bank') || currentPath.includes('/finance/bank-book') ? 'bank' : 'cash';
+    if (currentPath.endsWith('/bank') || currentPath.includes('/finance/bank-book')) return 'bank';
+    return currentPath.endsWith('/cash') || currentPath.includes('/finance/cash-book') ? 'cash' : 'all';
 }
 
 function resolveFinanceExpenseType(pathname = window.location.pathname) {

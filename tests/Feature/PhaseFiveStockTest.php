@@ -11,6 +11,36 @@ class PhaseFiveStockTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_monthly_stock_uses_the_same_ledger_as_stock_card(): void
+    {
+        $this->seed([\Database\Seeders\SetupSeeder::class, \Database\Seeders\DemoSeeder::class]);
+        $this->actingAs(User::where('email', 'owner@valley.test')->firstOrFail());
+        $warehouse = DB::table('warehouses')->where('code', 'WH-TGI')->value('id');
+        $product = DB::table('products')->where('sku', 'VAL-500')->value('id');
+
+        foreach ([
+            ['2025-09-30', 'opening', 100],
+            ['2025-10-01', 'delivery_issue', -50],
+            ['2025-10-31', 'delivery_return', 45],
+            ['2025-11-01', 'receive', 30],
+        ] as $index => [$date, $type, $quantity]) {
+            DB::table('stock_movements')->insert([
+                'code' => 'MONTHLY-STOCK-'.$index, 'warehouse_id' => $warehouse, 'product_id' => $product,
+                'movement_type' => $type, 'movement_date' => $date, 'quantity' => abs($quantity),
+                'signed_quantity' => $quantity, 'unit_cost' => 100, 'total_cost' => abs($quantity) * 100,
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+
+        $scope = "warehouse_id=$warehouse&product_id=$product";
+        $row = $this->getJson("/api/stock/monthly-movement?month=2025-10&$scope")->assertOk()
+            ->assertJsonPath('data.meta.total', 1)->json('data.items.0');
+        $card = $this->getJson("/api/stock/card?date_from=2025-10-01&date_to=2025-10-31&$scope")->assertOk()->json('data.summary');
+        $this->assertEquals([100, 45, 50, 95], [$row['opening'], $row['incoming'], $row['outgoing'], $row['closing']]);
+        $this->assertEquals([$card['opening_balance'], $card['in_quantity'], $card['out_quantity'], $card['closing_balance']],
+            [$row['opening'], $row['incoming'], $row['outgoing'], $row['closing']]);
+    }
+
     public function test_stock_receipts_filter_includes_both_date_boundaries(): void
     {
         $this->seed([\Database\Seeders\SetupSeeder::class, \Database\Seeders\DemoSeeder::class]);

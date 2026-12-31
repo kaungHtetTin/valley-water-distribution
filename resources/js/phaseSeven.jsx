@@ -1,4 +1,5 @@
 import { PaginationButton } from './components/PaginationButton';
+import { monthDates, officeLink } from './ui/reportPeriod';
 import { FilterToolbar } from './ui/FilterToolbar';
 import { mobileText as mt } from './ui/mobileCopy.js';
 import { businessToday, formatMoney as uiMoney } from './ui/format.js';
@@ -445,8 +446,14 @@ function LegacyFinanceCollectionsScreen({ outdoor = false, canCreate = false, ca
 }
 
 export function FinanceCollectionsScreen({ outdoor = false, canCreate = false, canReview = false, canReceive = false, locale = 'en' }) {
-    if (outdoor) return <LegacyFinanceCollectionsScreen outdoor canCreate={canCreate} canReview={canReview} canReceive={canReceive} locale={locale} />;
-    return <OfficePaymentsScreen canCreate={canCreate} canReview={canReview} />;
+    return <>
+        <nav className="customer-history-tabs" aria-label="Payments">
+            <a className={outdoor ? '' : 'is-active'} aria-current={outdoor ? undefined : 'page'} href={officeLink('/finance/collections')}>Payment history</a>
+            <a className={outdoor ? 'is-active' : ''} aria-current={outdoor ? 'page' : undefined} href={officeLink('/finance/outdoor-collections')}>Field collections & handover</a>
+        </nav>
+        {outdoor ? <LegacyFinanceCollectionsScreen outdoor canCreate={canCreate} canReview={canReview} canReceive={canReceive} locale={locale} />
+            : <OfficePaymentsScreen canCreate={canCreate} canReview={canReview} />}
+    </>;
 }
 
 function OfficePaymentsScreen({ canCreate, canReview }) {
@@ -821,10 +828,12 @@ export function FinanceExpensesScreen({ expenseType = 'daily', canCreate = false
     </section>;
 }
 
-export function FinanceBookScreen({ book = 'cash', onNavigate }) {
-    const emptyFilters = { search: '', direction: '', category: '', reference_type: '', created_by: '', date_from: '', date_to: '', amount_min: '', amount_max: '', sort: 'newest' };
-    const [draft, setDraft] = usePageState('phaseSeven:draft:view2', emptyFilters);
-    const [filters, setFilters] = usePageState('phaseSeven:filters:11', emptyFilters);
+export function FinanceBookScreen({ book = 'all', onNavigate, canViewInvoices = false, canViewSupplierLedger = false }) {
+    const currentMonth = today().slice(0, 7);
+    const emptyFilters = { search: '', direction: '', category: '', reference_type: '', created_by: '',
+        ...monthDates(currentMonth), date_to: today(), amount_min: '', amount_max: '', sort: 'newest' };
+    const [draft, setDraft] = usePageState('finance-book-draft', emptyFilters);
+    const [filters, setFilters] = usePageState('finance-book-filters', emptyFilters);
     const [state, setState] = useState({ loading: true, items: [], summary: {}, filter_options: { categories: [], reference_types: [], creators: [] }, error: '' });
     const [refresh, setRefresh] = useState(0);
 
@@ -845,17 +854,55 @@ export function FinanceBookScreen({ book = 'cash', onNavigate }) {
         setFilters(emptyFilters);
     };
     const openBook = (nextBook) => {
-        const officePath = window.location.pathname.split('/finance/')[0];
-        const path = `${officePath}/finance/books/${nextBook}`;
-        if (onNavigate) onNavigate(path);
-        else window.location.assign(path);
+        // Keep the selected period and reset book-specific detail filters.
+        const path = officeLink(`/finance/books/${nextBook}`, { date_from: filters.date_from, date_to: filters.date_to });
+        onNavigate ? onNavigate(path) : window.location.assign(path);
+    };
+    useEffect(() => {
+        const params = new URLSearchParams(window.location.search);
+        if (!params.has('date_from') && !params.has('date_to')) return;
+        const next = { ...emptyFilters, date_from: params.get('date_from') || '', date_to: params.get('date_to') || '' };
+        setFilters(next);
+        setDraft(next);
+    }, [book]);
+
+    const selectMonth = (month) => {
+        if (!month || month > currentMonth) return;
+        const next = { ...draft, ...monthDates(month) };
+        if (month === currentMonth) next.date_to = today();
+        setDraft(next);
+        setFilters(next);
+    };
+    const selectedMonth = filters.date_from?.endsWith('-01') ? filters.date_from.slice(0, 7) : '';
+    const monthEnd = selectedMonth ? (selectedMonth === currentMonth ? today() : monthDates(selectedMonth).date_to) : '';
+    const month = filters.date_to === monthEnd ? selectedMonth : '';
+
+    const transactionSource = (item) => {
+        if (canViewInvoices && item.reference_type === 'invoice' && item.reference_id) return officeLink(`/invoices/${item.reference_id}`);
+        if (canViewSupplierLedger && item.supplier_id) return officeLink('/finance/suppliers', { supplier_id: item.supplier_id });
+        return null;
     };
 
     return <section className="page finance-page">
-        <Heading title="Finance books" hint="Review approved cash and bank inflows, outflows, and running balances in one workspace." action={<button className="icon-button" type="button" aria-label="Refresh finance book" title="Refresh finance book" disabled={state.loading} onClick={() => setRefresh((value) => value + 1)}><RefreshCw className={state.loading ? 'spin' : ''} size={15} /></button>} />
-        <div className="metrics finance-metrics finance-metrics-three"><Metric icon={ArrowDownLeft} label="Inflow" value={money(state.summary.inflow)} hint={`${label(book)} receipts`} /><Metric icon={ArrowUpRight} label="Outflow" value={money(state.summary.outflow)} hint={`${label(book)} payments`} /><Metric icon={book === 'cash' ? Banknote : CreditCard} label={`${label(book)} balance`} value={money(state.summary.balance)} hint="Current filtered balance" /></div>
+        <Heading title="Finance books" hint="Cash flow by transaction date." action={<button className="icon-button" type="button" aria-label="Refresh finance book" title="Refresh finance book" disabled={state.loading} onClick={() => setRefresh((value) => value + 1)}><RefreshCw className={state.loading ? 'spin' : ''} size={15} /></button>} />
         <section className="master-panel finance-books-workspace">
-            <nav className="customer-history-tabs finance-book-tabs" aria-label="Finance books"><button className={book === 'cash' ? 'is-active' : ''} type="button" onClick={() => openBook('cash')} aria-current={book === 'cash' ? 'page' : undefined}><Banknote size={15} />Cash book</button><button className={book === 'bank' ? 'is-active' : ''} type="button" onClick={() => openBook('bank')} aria-current={book === 'bank' ? 'page' : undefined}><CreditCard size={15} />Bank book</button></nav>
+            <nav className="customer-history-tabs finance-book-tabs" aria-label="Finance books">
+                {[['all', 'Cash & bank'], ['cash', 'Cash book'], ['bank', 'Bank book']].map(([id, name]) => (
+                    <button className={book === id ? 'is-active' : ''} key={id} type="button" onClick={() => openBook(id)}
+                        aria-current={book === id ? 'page' : undefined}>{name}</button>
+                ))}
+            </nav>
+            <FilterToolbar as="div" className="master-toolbar">
+                <Field label="Month"><input type="month" value={month} max={currentMonth} onChange={(event) => selectMonth(event.target.value)} /></Field>
+                <span>{filters.date_from || 'From first transaction'} · {filters.date_to || 'Through latest transaction'}</span>
+            </FilterToolbar>
+            {!state.loading && !state.error && <div className="master-table-wrap"><table className="master-table">
+                <thead><tr><th className="numeric">Opening balance</th><th className="numeric">Money in</th>
+                    <th className="numeric">Money out</th><th className="numeric">Net cash flow</th><th className="numeric">Closing balance</th></tr></thead>
+                <tbody><tr>{['opening_balance', 'inflow', 'outflow', 'movement', 'balance'].map((field) => (
+                    <td className="numeric" key={field}><strong>{money(state.summary[field])}</strong></td>
+                ))}</tr></tbody>
+            </table></div>}
             <FilterToolbar as="form" className="master-toolbar finance-book-filters" aria-label={`${label(book)} book filters`} onSubmit={applyFilters}>
                 <label className="master-search"><Search size={14} /><input type="search" aria-label="Search finance book" placeholder="Search transaction, reference, description or category" value={draft.search} onChange={(event) => updateDraft('search', event.target.value)} /></label>
                 <Field label={<span>Direction</span>}><select value={draft.direction} onChange={(event) => updateDraft('direction', event.target.value)}><option value="">All directions</option><option value="in">Money in</option><option value="out">Money out</option></select></Field>
@@ -867,17 +914,19 @@ export function FinanceBookScreen({ book = 'cash', onNavigate }) {
                 <Field label={<span>Minimum amount</span>}><input type="number" min="0" step="1" placeholder="Any amount" value={draft.amount_min} onChange={(event) => updateDraft('amount_min', event.target.value)} /></Field>
                 <Field label={<span>Maximum amount</span>}><input type="number" min={draft.amount_min || '0'} step="1" placeholder="Any amount" value={draft.amount_max} onChange={(event) => updateDraft('amount_max', event.target.value)} /></Field>
                 <Field label={<span>{mt("Order")}</span>}><select value={draft.sort} onChange={(event) => updateDraft('sort', event.target.value)}><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select></Field>
-                <div className="finance-book-filter-actions"><button className="button" type="button" onClick={clearFilters}>Clear</button><button className="button primary" type="submit" disabled={state.loading}><Search size={14} />Apply</button></div>
+                <div className="finance-book-filter-actions"><button className="button" type="button" onClick={clearFilters}>Reset to current month</button><button className="button primary" type="submit" disabled={state.loading}><Search size={14} />Apply</button></div>
             </FilterToolbar>
             {state.error && <p className="inline-error">{state.error}</p>}
-            {state.loading ? <State loading text={`Loading ${book} book`} /> : !state.items.length ? <State text={`No ${book} transactions match the current filters.`} /> : <div className="master-table-wrap"><table className="master-table"><thead><tr><th>Transaction</th><th>{mt("Description")}</th><th>{mt("Category")}</th><th className="numeric">In</th><th className="numeric">Out</th><th className="numeric">{mt("Balance")}</th></tr></thead><tbody>{state.items.map((item) => <tr key={item.id}><td><strong>{item.code}</strong><span className="muted">{item.transaction_date}{' \u00b7 '}{item.reference_code || '-'}</span></td><td>{item.description}</td><td>{label(item.category)}</td><td className="numeric positive">{item.direction === 'in' ? money(item.amount) : '-'}</td><td className="numeric negative">{item.direction === 'out' ? money(item.amount) : '-'}</td><td className="numeric"><strong>{money(item.balance)}</strong></td></tr>)}</tbody></table></div>}
+            {state.loading ? <State loading text={`Loading ${book} book`} /> : !state.items.length ? <State text={`No ${book} transactions match the current filters.`} /> : <div className="master-table-wrap"><table className="master-table"><thead><tr><th>Transaction</th>{book === 'all' && <th>Book</th>}<th>{mt("Description")}</th><th>{mt("Category")}</th><th className="numeric">In</th><th className="numeric">Out</th><th className="numeric">{mt("Balance")}</th></tr></thead><tbody>{state.items.map((item) => <tr key={item.id}><td><strong>{item.code}</strong><span className="muted">{item.transaction_date}{' · '}{transactionSource(item)
+                ? <a href={transactionSource(item)}>{item.reference_code || item.code}</a>
+                : item.reference_code || '-'}</span></td>{book === 'all' && <td>{label(item.book_type)}</td>}<td>{item.description}</td><td>{label(item.category)}</td><td className="numeric positive">{item.direction === 'in' ? money(item.amount) : '-'}</td><td className="numeric negative">{item.direction === 'out' ? money(item.amount) : '-'}</td><td className="numeric"><strong>{money(item.balance)}</strong></td></tr>)}</tbody></table></div>}
         </section>
     </section>;
 }
 
-export function SupplierLedgerScreen({ canPay = false, canAdjust = false, canViewSuppliers = false, onNavigate }) {
+export function SupplierLedgerScreen({ canPay = false, canAdjust = false, canViewSuppliers = false, canViewStock = false, onNavigate }) {
     const [state, setState] = useState({ loading: true, items: [], summary: {}, error: '' });
-    const [selected, setSelected] = useState(null);
+    const [selected, setSelected] = useState(() => Number(new URLSearchParams(window.location.search).get('supplier_id')) || null);
     const [ledger, setLedger] = useState(null);
     const [activeTab, setActiveTab] = usePageState('phaseSeven:activeTab:view3', 'overview');
     const [invoicePage, setInvoicePage] = useState(1);
@@ -974,7 +1023,9 @@ export function SupplierLedgerScreen({ canPay = false, canAdjust = false, canVie
 
                     {activeTab === 'invoices' && <div className="supplier-payable-tab-content" role="tabpanel">
                         <div className="supplier-subsection-heading"><div><p className="eyebrow">Accounts payable</p><h3>Purchase invoices</h3></div><span>{ledger.invoice_meta.total} invoices</span></div>
-                        {ledger.invoices.length ? <><div className="master-table-wrap supplier-invoice-wrap"><table className="master-table supplier-invoice-table"><thead><tr><th>{mt("Invoice")}</th><th>Invoice / due date</th><th className="numeric">{mt("Total")}</th><th className="numeric">{mt("Paid")}</th><th className="numeric">{mt("Outstanding")}</th><th>{mt("Status")}</th>{canPay && <th className="table-actions-header">Actions</th>}</tr></thead><tbody>{ledger.invoices.map((invoice) => <tr key={invoice.id}><td><strong>{invoice.code}</strong><span className="muted">{invoice.invoice_no || invoice.stock_document_code || '-'}</span></td><td><strong>{invoice.invoice_date}</strong><span className="muted">Due {invoice.due_date || '-'}</span></td><td className="numeric">{money(invoice.total)}</td><td className="numeric">{money(invoice.paid_amount)}</td><td className="numeric"><strong>{money(invoice.outstanding)}</strong></td><td><span className={`status ${invoiceStatusClass(invoice.status)}`}>{label(invoice.status)}</span></td>{canPay && <td className="table-actions-cell"><div className="row-actions">{Number(invoice.outstanding) > 0 && <button className="button small" type="button" onClick={() => openPayment(invoice)}>Pay</button>}</div></td>}</tr>)}</tbody></table></div><Pagination meta={ledger.invoice_meta} page={invoicePage} setPage={setInvoicePage} /></> : <State text="No supplier purchase invoices have been recorded." />}
+                        {ledger.invoices.length ? <><div className="master-table-wrap supplier-invoice-wrap"><table className="master-table supplier-invoice-table"><thead><tr><th>{mt("Invoice")}</th><th>Invoice / due date</th><th className="numeric">{mt("Total")}</th><th className="numeric">{mt("Paid")}</th><th className="numeric">{mt("Outstanding")}</th><th>{mt("Status")}</th>{canPay && <th className="table-actions-header">Actions</th>}</tr></thead><tbody>{ledger.invoices.map((invoice) => <tr key={invoice.id}><td><strong>{invoice.code}</strong>
+                            {canViewStock && invoice.stock_document_code && <a className="muted" href={officeLink('/stock/receive', { receipt: invoice.stock_document_code })}>{invoice.stock_document_code}</a>}
+                            <span className="muted">{invoice.invoice_no || (!canViewStock && invoice.stock_document_code)}</span></td><td><strong>{invoice.invoice_date}</strong><span className="muted">Due {invoice.due_date || '-'}</span></td><td className="numeric">{money(invoice.total)}</td><td className="numeric">{money(invoice.paid_amount)}</td><td className="numeric"><strong>{money(invoice.outstanding)}</strong></td><td><span className={`status ${invoiceStatusClass(invoice.status)}`}>{label(invoice.status)}</span></td>{canPay && <td className="table-actions-cell"><div className="row-actions">{Number(invoice.outstanding) > 0 && <button className="button small" type="button" onClick={() => openPayment(invoice)}>Pay</button>}</div></td>}</tr>)}</tbody></table></div><Pagination meta={ledger.invoice_meta} page={invoicePage} setPage={setInvoicePage} /></> : <State text="No supplier purchase invoices have been recorded." />}
                     </div>}
 
                     {activeTab === 'ledger' && <div className="supplier-payable-tab-content" role="tabpanel">
@@ -1060,11 +1111,15 @@ function ProfitExpenseCategories() {
     </section>;
 }
 
-export function ProfitLossScreen() {
+export function ProfitLossScreen({ canViewBooks = false }) {
     const now = new Date();
     const currentYear = String(now.getFullYear());
     const currentMonth = String(now.getMonth() + 1).padStart(2, '0');
-    const [filters, setFilters] = usePageState('phaseSeven:filters:12', { view: 'yearly', year: currentYear, month: currentMonth });
+    const requestedMonth = new URLSearchParams(window.location.search).get('month');
+    const validMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(requestedMonth || '') && requestedMonth <= `${currentYear}-${currentMonth}`;
+    const [filters, setFilters] = useState(() => validMonth
+        ? { view: 'monthly', year: requestedMonth.slice(0, 4), month: requestedMonth.slice(5, 7) }
+        : { view: 'yearly', year: currentYear, month: currentMonth });
     const [state, setState] = useState({ loading: true, trend: [], error: '' });
     const yearOptions = Array.from({ length: Math.max(1, Number(currentYear) - 2019) }, (_, index) => String(Number(currentYear) - index));
     const monthOptions = [
@@ -1110,7 +1165,10 @@ export function ProfitLossScreen() {
     const totals = { ...costs, cost: costs.total, revenue: state.revenue, net_profit: state.net_profit };
 
     return <section className="page finance-page profit-loss-report">
-        <Heading title="Profit & loss" hint="Net sales, product costs, and operating expenses by period." />
+        <Heading title="Profit & loss" hint="Net sales, product costs, and operating expenses by period."
+            action={canViewBooks && state.period && <a className="button" href={officeLink('/finance/books/all', {
+                date_from: state.period.date_from, date_to: state.period.date_to,
+            })}>Cash flow for this period</a>} />
         <FilterToolbar as="form" className="master-toolbar profit-period-filter" aria-label="Profit and loss filters" onSubmit={(event) => { event.preventDefault(); load(); }}>
             <Field label={<span>Period</span>}><select value={filters.view} onChange={(event) => setFilters((value) => ({ ...value, view: event.target.value }))}><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select></Field>
             <Field label={<span>Year</span>}><select value={filters.year} onChange={(event) => setFilters((value) => ({ ...value, year: event.target.value, month: event.target.value === currentYear && Number(value.month) > Number(currentMonth) ? currentMonth : value.month }))}>{yearOptions.map((year) => <option value={year} key={year}>{year}</option>)}</select></Field>
@@ -1122,7 +1180,7 @@ export function ProfitLossScreen() {
             <div className="metrics finance-metrics profit-kpis">
                 <Metric icon={TrendingUp} label="Net sales" value={money(state.revenue)} hint="Issued invoices less recorded returns" />
                 <Metric icon={ArrowUpRight} label="Total cost" value={profitAmount(costs.total)} hint="Cost of goods sold plus recorded operating costs" />
-                <Metric icon={CircleDollarSign} label="Net profit" value={profitAmount(state.net_profit)} hint="Net sales less total cost" />
+                <Metric icon={CircleDollarSign} label="Net profit" value={profitAmount(state.net_profit)} hint="Net sales less COGS and operating costs" />
                 <Metric icon={BadgeCheck} label="Net profit margin" value={margin} hint="Shown when net invoice revenue is positive" />
             </div>
 

@@ -11,6 +11,34 @@ class PhaseSevenFinanceTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_monthly_cash_flow_carries_opening_balance_through_detail_filters(): void
+    {
+        $this->seed();
+        $this->actingAs(User::where('email', 'owner@valley.test')->firstOrFail());
+
+        foreach ([
+            ['2025-09-30', 'cash', 'in', 100],
+            ['2025-10-01', 'bank', 'in', 50],
+            ['2025-10-31', 'cash', 'out', 20],
+            ['2025-11-01', 'cash', 'in', 70],
+        ] as $index => [$date, $book, $direction, $amount]) {
+            DB::table('financial_transactions')->insert([
+                'code' => 'MONTHLY-CASH-'.$index, 'book_type' => $book, 'direction' => $direction,
+                'amount' => $amount, 'category' => 'fixture', 'description' => 'Cash flow fixture', 'transaction_date' => $date,
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+
+        $range = 'date_from=2025-10-01&date_to=2025-10-31';
+        $response = $this->getJson("/api/finance/books/all?$range&direction=out")->assertOk()
+            ->assertJsonPath('data.summary.opening_balance', 100)
+            ->assertJsonPath('data.summary.inflow', 50)->assertJsonPath('data.summary.outflow', 20)
+            ->assertJsonPath('data.summary.movement', 30)->assertJsonPath('data.summary.balance', 130)
+            ->assertJsonCount(1, 'data.items');
+        $response->assertJsonPath('data.items.0.balance', 130);
+        $this->getJson("/api/finance/books/cash?$range")->assertOk()->assertJsonPath('data.summary.balance', 80);
+    }
+
     public function test_customer_credit_pagination_preserves_filtered_totals_and_handles_boundaries()
     {
         $this->seed(\Database\Seeders\DemoSeeder::class);
