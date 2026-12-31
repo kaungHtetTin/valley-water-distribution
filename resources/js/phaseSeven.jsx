@@ -903,6 +903,10 @@ export function FinanceBookScreen({ book = 'all', onNavigate, canViewInvoices = 
                     <td className="numeric" key={field}><strong>{money(state.summary[field])}</strong></td>
                 ))}</tr></tbody>
             </table></div>}
+            {book === 'all' && <p className="filter-mode-hint">
+                Transfers between cash and bank appear in the ledger and are excluded from Money in, Money out, and Net cash flow.
+                {Number(state.summary.transfer_movement) ? ` Net transfers posted in this period: ${money(state.summary.transfer_movement)}. Closing balance includes these postings.` : ''}
+            </p>}
             <FilterToolbar as="form" className="master-toolbar finance-book-filters" aria-label={`${label(book)} book filters`} onSubmit={applyFilters}>
                 <label className="master-search"><Search size={14} /><input type="search" aria-label="Search finance book" placeholder="Search transaction, reference, description or category" value={draft.search} onChange={(event) => updateDraft('search', event.target.value)} /></label>
                 <Field label={<span>Direction</span>}><select value={draft.direction} onChange={(event) => updateDraft('direction', event.target.value)}><option value="">All directions</option><option value="in">Money in</option><option value="out">Money out</option></select></Field>
@@ -919,7 +923,7 @@ export function FinanceBookScreen({ book = 'all', onNavigate, canViewInvoices = 
             {state.error && <p className="inline-error">{state.error}</p>}
             {state.loading ? <State loading text={`Loading ${book} book`} /> : !state.items.length ? <State text={`No ${book} transactions match the current filters.`} /> : <div className="master-table-wrap"><table className="master-table"><thead><tr><th>Transaction</th>{book === 'all' && <th>Book</th>}<th>{mt("Description")}</th><th>{mt("Category")}</th><th className="numeric">In</th><th className="numeric">Out</th><th className="numeric">{mt("Balance")}</th></tr></thead><tbody>{state.items.map((item) => <tr key={item.id}><td><strong>{item.code}</strong><span className="muted">{item.transaction_date}{' · '}{transactionSource(item)
                 ? <a href={transactionSource(item)}>{item.reference_code || item.code}</a>
-                : item.reference_code || '-'}</span></td>{book === 'all' && <td>{label(item.book_type)}</td>}<td>{item.description}</td><td>{label(item.category)}</td><td className="numeric positive">{item.direction === 'in' ? money(item.amount) : '-'}</td><td className="numeric negative">{item.direction === 'out' ? money(item.amount) : '-'}</td><td className="numeric"><strong>{money(item.balance)}</strong></td></tr>)}</tbody></table></div>}
+                : item.reference_code || '-'}</span></td>{book === 'all' && <td>{label(item.book_type)}</td>}<td>{item.description}</td><td>{item.category === 'transfer' ? 'Internal transfer' : label(item.category)}</td><td className="numeric positive">{item.direction === 'in' ? money(item.amount) : '-'}</td><td className="numeric negative">{item.direction === 'out' ? money(item.amount) : '-'}</td><td className="numeric"><strong>{money(item.balance)}</strong></td></tr>)}</tbody></table></div>}
         </section>
     </section>;
 }

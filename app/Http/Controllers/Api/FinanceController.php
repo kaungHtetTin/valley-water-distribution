@@ -446,8 +446,14 @@ class FinanceController extends Controller
             ->when($filters['date_to'] ?? null, fn ($query, $to) => $query->where('transaction_date', '<=', $to));
         $totals = (clone $period)->selectRaw("
             COALESCE(SUM(CASE WHEN direction = 'in' THEN amount ELSE 0 END), 0) AS inflow,
-            COALESCE(SUM(CASE WHEN direction = 'out' THEN amount ELSE 0 END), 0) AS outflow
+            COALESCE(SUM(CASE WHEN direction = 'out' THEN amount ELSE 0 END), 0) AS outflow,
+            COALESCE(SUM(CASE WHEN category = 'transfer' AND direction = 'in' THEN amount ELSE 0 END), 0) AS transfer_in,
+            COALESCE(SUM(CASE WHEN category = 'transfer' AND direction = 'out' THEN amount ELSE 0 END), 0) AS transfer_out
         ")->first();
+        $transferIn = $book === 'all' ? (float) $totals->transfer_in : 0.0;
+        $transferOut = $book === 'all' ? (float) $totals->transfer_out : 0.0;
+        $inflow = round((float) $totals->inflow - $transferIn, 2);
+        $outflow = round((float) $totals->outflow - $transferOut, 2);
         $filterOptions = [
             'categories' => (clone $bookQuery)->whereNotNull('category')->distinct()->orderBy('category')->pluck('category')->values(),
             'reference_types' => (clone $bookQuery)->whereNotNull('reference_type')->distinct()->orderBy('reference_type')->pluck('reference_type')->values(),
@@ -512,9 +518,11 @@ class FinanceController extends Controller
             'items' => $items,
             'summary' => [
                 'opening_balance' => $opening,
-                'inflow' => (float) $totals->inflow,
-                'outflow' => (float) $totals->outflow,
-                'movement' => round($totals->inflow - $totals->outflow, 2),
+                'inflow' => $inflow,
+                'outflow' => $outflow,
+                'movement' => round($inflow - $outflow, 2),
+                'transfer_movement' => round($transferIn - $transferOut, 2),
+                // Closing includes posted transfer entries even if their counterpart is outside the period.
                 'balance' => round($opening + $totals->inflow - $totals->outflow, 2),
             ],
             'filter_options' => $filterOptions,

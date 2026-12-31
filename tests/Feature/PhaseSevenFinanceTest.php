@@ -39,6 +39,55 @@ class PhaseSevenFinanceTest extends TestCase
         $this->getJson("/api/finance/books/cash?$range")->assertOk()->assertJsonPath('data.summary.balance', 80);
     }
 
+    public function test_combined_book_excludes_internal_transfers_but_keeps_posted_balances(): void
+    {
+        $this->seed();
+        $this->actingAs(User::where('email', 'owner@valley.test')->firstOrFail());
+
+        foreach ([
+            ['2025-09-30', 'cash', 'in', 'collection', 1000],
+            ['2025-10-01', 'bank', 'in', 'collection', 500],
+            ['2025-10-10', 'cash', 'out', 'utilities', 200],
+            ['2025-10-15', 'cash', 'out', 'transfer', 500],
+            ['2025-10-15', 'bank', 'in', 'transfer', 500],
+            ['2025-10-31', 'cash', 'out', 'transfer', 100],
+            ['2025-11-01', 'bank', 'in', 'transfer', 100],
+        ] as $index => [$date, $book, $direction, $category, $amount]) {
+            DB::table('financial_transactions')->insert([
+                'code' => 'BOOK-TRANSFER-'.$index, 'book_type' => $book, 'direction' => $direction,
+                'amount' => $amount, 'category' => $category, 'description' => 'Book transfer fixture',
+                'transaction_date' => $date, 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+
+        $october = 'date_from=2025-10-01&date_to=2025-10-31';
+        $this->getJson("/api/finance/books/all?$october&category=transfer")->assertOk()
+            ->assertJsonPath('data.summary.opening_balance', 1000)
+            ->assertJsonPath('data.summary.inflow', 500)
+            ->assertJsonPath('data.summary.outflow', 200)
+            ->assertJsonPath('data.summary.movement', 300)
+            ->assertJsonPath('data.summary.transfer_movement', -100)
+            ->assertJsonPath('data.summary.balance', 1200)
+            ->assertJsonPath('data.items.0.balance', 1200)
+            ->assertJsonCount(3, 'data.items');
+
+        $this->getJson("/api/finance/books/cash?$october")->assertOk()
+            ->assertJsonPath('data.summary.outflow', 800)
+            ->assertJsonPath('data.summary.balance', 200)
+            ->assertJsonPath('data.items.0.category', 'transfer');
+        $this->getJson("/api/finance/books/bank?$october")->assertOk()
+            ->assertJsonPath('data.summary.inflow', 1000)
+            ->assertJsonPath('data.summary.balance', 1000)
+            ->assertJsonPath('data.items.0.category', 'transfer');
+
+        $this->getJson('/api/finance/books/all?date_from=2025-11-01&date_to=2025-11-30')->assertOk()
+            ->assertJsonPath('data.summary.opening_balance', 1200)
+            ->assertJsonPath('data.summary.inflow', 0)
+            ->assertJsonPath('data.summary.outflow', 0)
+            ->assertJsonPath('data.summary.transfer_movement', 100)
+            ->assertJsonPath('data.summary.balance', 1300);
+    }
+
     public function test_customer_credit_pagination_preserves_filtered_totals_and_handles_boundaries()
     {
         $this->seed(\Database\Seeders\DemoSeeder::class);
